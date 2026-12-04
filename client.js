@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@xiaonerner0821/dsh-multi-session',
+  id: 'dsh-multisession',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
