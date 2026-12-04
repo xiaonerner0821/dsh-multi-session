@@ -14,22 +14,22 @@
 
 ## 安装
 
-要求：DSH `^0.2.1-rc.1`，Node.js `>=20`。已发布到 npm（包名 `dsh-multisession`），请任选下面一种方式安装，装好后刷新页面即可生效。
+要求：DSH `^0.2.1-rc.1`，Node.js `>=20`。已发布到 npm（包名 `dsh-multitab`），请任选下面一种方式安装，装好后刷新页面即可生效。
 
 | 方式 | 在 DSH 插件管理里填写的安装地址 | 适合 |
 | --- | --- | --- |
-| npm | `dsh-multisession` | 推荐，最省事，也可用 `npm i dsh-multisession` |
+| npm | `dsh-multitab` | 推荐，最省事，也可用 `npm i dsh-multitab` |
 | GitHub 最新版 | `github:xiaonerner0821/dsh-multi-session#main` | 想跟随 `main` 提前用到新改动 |
-| GitHub 指定版本 | `github:xiaonerner0821/dsh-multi-session#v0.8.4` | 固定在某个发布版本 |
+| GitHub 指定版本 | `github:xiaonerner0821/dsh-multi-session#v0.8.5` | 固定在某个发布版本 |
 | 发布包 | 从 [Releases](https://github.com/xiaonerner0821/dsh-multi-session/releases) 下载 `.tgz`，填它的绝对路径 | 离线安装 |
 | 本地目录 | 克隆本仓库后，填仓库目录的绝对路径 | 开发调试 |
 
 也可以直接在 DSH 会话里对助手说「安装插件 `github:xiaonerner0821/dsh-multi-session#main`」。
 
 - 地址必须带 `github:` 前缀，只写 `xiaonerner0821/dsh-multi-session` 会被当成 npm 包名而安装失败。
-- 安装后，插件在插件列表里显示为 `dsh-multisession`（这是包名，卸载时用它）。注意名字中间没有横线：npm 上带横线的 `dsh-multi-session` 是另一位作者的插件，和本插件无关，不要装错。
-- **从旧包名升级**：v0.5.4 及更早版本的包名是 `@local/dsh-multi-session`，v0.8.3 及更早从 GitHub 安装的包名是 `@xiaonerner0821/dsh-multi-session`。请先卸载旧的，再安装 `dsh-multisession`。不要两个都装，否则会出现两条标签栏。
-- **升级**：从 GitHub 安装时，pnpm 会把插件锁定在安装那一刻的 commit，重启 DSH 不会自动更新。要升级到最新版，先在插件管理里卸载 `dsh-multisession`，再用上面的地址重新安装，然后刷新页面。从 npm 安装的，更新到新版本即可。
+- 安装后，插件在插件列表里显示为 `dsh-multitab`（这是包名，卸载时用它）。注意：npm 上的 `dsh-multi-session`（中间有横线）是另一位作者的插件，和本插件无关，不要装错。本插件的 npm 包名是 `dsh-multitab`。
+- **从旧包名升级**：v0.5.4 及更早版本的包名是 `@local/dsh-multi-session`，v0.8.3 及更早从 GitHub 安装的包名是 `@xiaonerner0821/dsh-multi-session`。请先卸载旧的，再安装 `dsh-multitab`。不要两个都装，否则会出现两条标签栏。
+- **升级**：从 GitHub 安装时，pnpm 会把插件锁定在安装那一刻的 commit，重启 DSH 不会自动更新。要升级到最新版，先在插件管理里卸载 `dsh-multitab`，再用上面的地址重新安装，然后刷新页面。从 npm 安装的，更新到新版本即可。
 
 ## 功能
 
