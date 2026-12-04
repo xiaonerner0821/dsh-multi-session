@@ -1,0 +1,78 @@
+name: release
+
+# 打 tag（v1.7.6 之类）触发：先校验，再把工作区打成 tgz 发布到 npm。
+# 认证按顺序二选一：仓库 Secret NPM_TOKEN 存在就用它（首次发布时包还不存在，
+# 无法预先配置 Trusted Publisher，只能靠令牌）；否则走 Trusted Publishing（OIDC）。
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: 语法检查
+        run: node --check client.js && node --check index.js
+      - name: 版本与标签一致
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          test "v$VERSION" = "${GITHUB_REF_NAME}" || { echo "标签 $GITHUB_REF_NAME 与 package.json $VERSION 不一致"; exit 1; }
+      - name: 打 tgz
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          ls -l "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tarball
+          path: ${{ runner.temp }}/*.tgz
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write   # OIDC：Trusted Publishing 与 provenance 都要
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: tarball
+          path: ${{ runner.temp }}
+      - name: 发布到 npm
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          npm install -g npm@latest
+          NPMRC="$RUNNER_TEMP/.npmrc"
+          if [ -n "${NPM_TOKEN:-}" ]; then
+            echo "使用 NPM_TOKEN 发布"
+            echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$NPMRC"
+            export NPM_CONFIG_USERCONFIG="$NPMRC"
+            export NODE_AUTH_TOKEN="$NPM_TOKEN"
+          else
+            echo "未配置 NPM_TOKEN，使用 Trusted Publishing（OIDC）发布"
+            unset NODE_AUTH_TOKEN || true
+          fi
+          VERSION=$(node -p "require('./package.json').version")
+          TARBALL="$RUNNER_TEMP/$(node -p "require('./package.json').name.replace('@','').replace('/','-')")-$VERSION.tgz"
+          ls -l "$TARBALL"
+          TAG_ARGS=()
+          case "$VERSION" in *-*) TAG_ARGS=(--tag next);; esac
+          npm publish "$TARBALL" --ignore-scripts --provenance --access public "${TAG_ARGS[@]}"
