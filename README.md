@@ -24,7 +24,13 @@
 | 发布包 | 从 [Releases](https://github.com/xiaonerner0821/dsh-multi-session/releases) 下载 `.tgz`，填它的绝对路径 | 离线安装 |
 | 本地目录 | 克隆本仓库后，填仓库目录的绝对路径 | 开发调试 |
 
-也可以直接在 DSH 会话里对助手说「安装插件 `github:xiaonerner0821/dsh-multi-session#main`」。
+也可以在命令行里装：
+
+```sh
+dsh plugin --profile web add dsh-multitab
+```
+
+`web` 换成你的配置名。或者直接在 DSH 会话里对助手说「安装插件 `dsh-multitab`」。
 
 - 地址必须带 `github:` 前缀，只写 `xiaonerner0821/dsh-multi-session` 会被当成 npm 包名而安装失败。
 - 安装后，插件在插件列表里显示为 `dsh-multitab`（这是包名，卸载时用它）。注意：npm 上的 `dsh-multi-session`（中间有横线）是另一位作者的插件，和本插件无关，不要装错。本插件的 npm 包名是 `dsh-multitab`。
