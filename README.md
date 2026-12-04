@@ -14,7 +14,15 @@
 
 ## 安装
 
-要求：DSH `^0.2.1-rc.1`，Node.js `>=20`。已发布到 npm（包名 `dsh-multitab`），请任选下面一种方式安装，装好后刷新页面即可生效。
+要求：DSH `^0.2.1-rc.1`，Node.js `>=20`。已发布到 npm（包名 `dsh-multitab`）。
+
+命令行安装（推荐）：
+
+```sh
+dsh plugin --profile web add dsh-multitab
+```
+
+`web` 换成你的配置名（Web 端就是 `web`）。也可以在下面的表格里任选一种方式，装好后刷新页面即可生效。
 
 | 方式 | 在 DSH 插件管理里填写的安装地址 | 适合 |
 | --- | --- | --- |
