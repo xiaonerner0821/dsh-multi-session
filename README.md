@@ -28,7 +28,7 @@ dsh plugin --profile web add dsh-multitab
 | --- | --- | --- |
 | npm | `dsh-multitab` | 推荐，最省事，也可用 `npm i dsh-multitab` |
 | GitHub 最新版 | `github:xiaonerner0821/dsh-multi-session#main` | 想跟随 `main` 提前用到新改动 |
-| GitHub 指定版本 | `github:xiaonerner0821/dsh-multi-session#v0.8.5` | 固定在某个发布版本 |
+| GitHub 指定版本 | `github:xiaonerner0821/dsh-multi-session#v0.9.0` | 固定在某个发布版本 |
 | 发布包 | 从 [Releases](https://github.com/xiaonerner0821/dsh-multi-session/releases) 下载 `.tgz`，填它的绝对路径 | 离线安装 |
 | 本地目录 | 克隆本仓库后，填仓库目录的绝对路径 | 开发调试 |
 
