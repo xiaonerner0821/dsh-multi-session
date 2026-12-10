@@ -1253,6 +1253,30 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         let scheduled = false;
         let disposed = false;
 
+        // Where a Session lives: its Workspace when the catalog knows it, else its working directory.
+        const placeOf = (id, summary) => {
+          const ws = workspaceOf(id);
+          if (ws !== undefined) return `w:${ws}`;
+          return summary && summary.cwd ? `c:${summary.cwd}` : undefined;
+        };
+
+        // A New Session tab is an unsent draft, not a document. Switching Workspace makes the main view
+        // land on another unsent draft in another Workspace, and appending that as a tab would leave the
+        // old draft behind as a dead tab next to it. So the draft tab follows the switch instead: the same
+        // tab now shows the new Workspace's draft. A second blank in the *same* Workspace is a second New
+        // Session and keeps its own tab, and any Session that has content is never taken over.
+        const draftFollow = (s, list, cur) => {
+          const from = s.current;
+          if (!from || from === cur || !s.tabs.includes(from)) return undefined;
+          const leaving = list.byId[from];
+          const arriving = list.byId[cur];
+          if (!leaving || !arriving || !leaving.blank || !arriving.blank) return undefined;
+          const a = placeOf(from, leaving);
+          const b = placeOf(cur, arriving);
+          if (a === undefined || b === undefined || a === b) return undefined;
+          return from;
+        };
+
         const followMainView = () => {
           const list = listSnap();
           if (!list) return;
@@ -1265,6 +1289,22 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           store.set((s) => {
             const seen = { ...s.seen, [cur]: Date.now() };
             if (s.tabs.includes(cur)) return { ...s, seen, current: cur };
+            const slot = draftFollow(s, list, cur);
+            if (slot) {
+              const groupOf = { ...s.groupOf };
+              if (groupOf[slot] !== undefined) groupOf[cur] = groupOf[slot];
+              delete groupOf[slot];
+              delete seen[slot];
+              return {
+                ...s,
+                tabs: s.tabs.map((id) => (id === slot ? cur : id)),
+                pinned: s.pinned.map((id) => (id === slot ? cur : id)),
+                groupOf,
+                seen,
+                current: cur,
+                closed: s.closed.filter((c) => c.id !== cur),
+              };
+            }
             const tabs = s.tabs.slice();
             const at = prev ? tabs.indexOf(prev) : -1;
             const minIndex = pinnedCount(s); // new tabs never land inside the pinned group
