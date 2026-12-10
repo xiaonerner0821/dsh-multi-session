@@ -4,11 +4,13 @@
 
 [![check](https://github.com/xiaonerner0821/dsh-multi-session/actions/workflows/check.yml/badge.svg)](https://github.com/xiaonerner0821/dsh-multi-session/actions/workflows/check.yml) [![release](https://img.shields.io/github/v/release/xiaonerner0821/dsh-multi-session)](https://github.com/xiaonerner0821/dsh-multi-session/releases/latest)
 
-![多会话标签演示：切换标签、Alt+Shift+N 新建会话、运行中 / 待回答 / 未读状态、右键固定标签](docs/demo.gif)
+![标签栏特写：两个工作区分组，组名前是带颜色与标签数的胶囊，组内标签下方一条同色细线](docs/tabbar-zoom.png)
 
-<sub>录屏来自真实的 DSH Web 界面，会话均为演示用。[高清 MP4](docs/demo.mp4)</sub>
+![完整窗口：按工作区分组的标签、状态点、右侧工具区（新建 / 最近关闭 / 位置与面板开关）](docs/screenshot.png)
 
-![标签栏截图：固定标签、待回答（黄点）与已完成未查看（青点）状态](docs/screenshot.png)
+![演示：悬停工作区胶囊预览里面的会话、折叠分组、关闭标签后从撤销条恢复](docs/demo.gif)
+
+<sub>素材是在浅色主题下、用一个只装了 dsh-hanmo 与本插件的临时 profile 录制的（1 倍视角、标签栏另附放大特写），会话均为演示用。[高清 MP4](docs/demo.mp4)</sub>
 
 > 截图中的界面外观来自同作者的 [翰墨 Hanmo](https://github.com/xiaonerner0821/dsh-hanmo)：磨砂玻璃输入框、新会话按钮彗星动效、8 套配色主题（含 One Dark Pro、Dracula、GitHub 等），以及字体和透明度调节，可以和本插件同时安装（`github:xiaonerner0821/dsh-hanmo#main`）。
 

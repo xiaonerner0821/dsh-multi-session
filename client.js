@@ -1050,6 +1050,9 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         const wsFsSep = /[\\/]+/;
         const baseName = (p) => { const parts = String(p || '').split(wsFsSep).filter(Boolean); return parts.length ? parts[parts.length - 1] : ''; };
         const wsHash = (s) => { let n = 2166136261; for (let i = 0; i < s.length; i++) { n ^= s.charCodeAt(i); n = Math.imul(n, 16777619) >>> 0; } return n; };
+        // Workspace colours stay out of the semantic end of the palette: amber means "waiting for you"
+        // and red means "failed", so a band never borrows their hue. A user can still pick any colour.
+        const WS_COLORS = ['blue', 'teal', 'violet', 'green', 'slate'];
         // One place decides how a Session is attributed to a Workspace and how that Workspace is drawn:
         // the Workspace catalog first, the Session's own cwd second, a neutral bucket last.
         const wsView = (list, st) => {
@@ -1066,7 +1069,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             return '';
           };
           const meta = (key) => {
-            const pick = (st && st.wsColor && st.wsColor[key]) || GROUP_COLORS[wsHash(key || '-') % GROUP_COLORS.length].id;
+            const pick = (st && st.wsColor && st.wsColor[key]) || WS_COLORS[wsHash(key || '-') % WS_COLORS.length];
             if (!key) return { title: t('wsOther'), color: colorOf('slate'), colorId: 'slate' };
             if (key.slice(0, 2) === 'w:') {
               const item = index.get(key.slice(2));
