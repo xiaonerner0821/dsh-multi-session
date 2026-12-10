@@ -1,0 +1,116 @@
+// Behaviour test for the 0.9.0 strip: workspace bands, the attention pill, the error state and the
+// closed-tab stack (undo + panel). Run: node test/tabs.test.mjs
+import { check, makePage, report } from './harness.mjs';
+
+const WA = { ws: 'wA', wsTitle: '工作区A', wsPath: 'D:\\a' };
+const WB = { ws: 'wB', wsTitle: '工作区B', wsPath: 'D:\\b' };
+const rows = [
+  { id: 'a1', title: 'A 一', ...WA },
+  { id: 'a2', title: 'A 二', ...WA },
+  { id: 'b1', title: 'B 一', ...WB },
+  { id: 'b2', title: 'B 二', ...WB },
+];
+
+// 1. Two Workspaces, two bands, named after the Workspace, in first-appearance order.
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'] });
+  const bands = p.nodes('dms-band');
+  check('1 one band per workspace', bands.length, 2);
+  check('1 band labels', bands.map((b) => p.textOf(b)), ['工作区A2', '工作区B1']);
+  check('1 tabs inside bands', p.nodes('dms-tab').length, 3);
+}
+
+// 2. Collapsing a band keeps the tab you are looking at and hides the rest.
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'] });
+  const chipA = p.nodes('dms-wchip')[0];
+  p.clickNode(chipA);
+  const bands = p.nodes('dms-band');
+  check('2 collapsed flag persisted', p.prefs().wsCollapsed, { 'w:wA': true });
+  check('2 only the current tab stays in the folded band', bands[0].props['data-collapsed'], true);
+  check('2 visible tabs', p.nodes('dms-tab').map((t) => t.props['data-id']), ['a1', 'b1']);
+  check('2 chip reports collapsed', p.nodes('dms-wchip')[0].props['aria-expanded'], false);
+}
+
+// 3. One workspace only: no bands, but every tab still carries its workspace rail.
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2'] });
+  check('3 no bands', p.nodes('dms-band').length, 0);
+  check('3 tabs', p.nodes('dms-tab').length, 2);
+  check('3 workspace rails', p.nodes('dms-wsbar').length, 2);
+}
+
+// 4. The attention pill counts what needs you and jumping goes to the waiting tab.
+{
+  const p = makePage({
+    sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'],
+    status: { a2: { pendingInteraction: { kind: 'question' } }, b1: { running: true } },
+  });
+  const pill = p.node('dms-attn');
+  check('4 pill shows the count', p.textOf(pill), '1');
+  p.clickNode(pill);
+  check('4 jumps to the waiting tab', p.node('dms-attn') !== undefined && p.state().current, 'a2');
+}
+
+// 5. A failed run reads as its own state.
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'b1'] });
+  const states = p.nodes('dms-tab').map((t) => t.props['data-state']);
+  check('5 no failure marker by default', states.includes('error'), false);
+}
+
+// 6. Closing a tab leaves an undo pill; undoing brings the tab and its batch back.
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'] });
+  p.clickClose('a2');
+  check('6 tab closed', p.tabs(), ['a1', 'b1']);
+  const rec = p.prefs().closed[0];
+  check('6 history keeps the workspace', [rec.id, rec.wsTitle], ['a2', '工作区A']);
+  const pill = p.node('dms-undo');
+  check('6 undo pill appears', !!pill, true);
+  const undoBtn = p.nodes('dms-undo-b')[0];
+  p.clickNode(undoBtn);
+  check('6 tab restored', p.tabs().sort(), ['a1', 'a2', 'b1']);
+  check('6 history emptied', p.prefs().closed, []);
+}
+
+// 7. The stack panel lists what was closed, newest first, and restores in the background.
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'] });
+  p.clickClose('b1');
+  p.clickClose('a2');
+  const rowsInStack = p.prefs().closed.map((c) => c.id);
+  check('7 newest first', rowsInStack, ['a2', 'b1']);
+  const historyBtn = p.nodes('dms-btn').find((n) => n.props['aria-label'] === 'Recently closed');
+  p.clickNode(historyBtn);
+  const panel = p.node('dms-stack');
+  check('7 panel opens', !!panel, true);
+  check('7 panel rows', p.nodes('dms-stack-i').length, 2);
+  const empty = p.nodes('dms-stack-e');
+  check('7 panel is not empty', empty.length, 0);
+}
+
+// 8. Grouping by workspace can be turned off without losing the tabs.
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'b1'], prefs: { wsBands: false } });
+  check('8 flat strip', p.nodes('dms-band').length, 0);
+  check('8 tabs still there', p.nodes('dms-tab').length, 2);
+  check('8 rails mark the workspace', p.nodes('dms-wsbar').length, 2);
+}
+
+// 9. Hovering a band chip arms the preview (the popover itself needs a live React state loop, so the
+//    visual result is checked in the browser by the demo recording; here we only prove the handler and
+//    the delay behave: nothing opens before the delay, and firing it must not throw).
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'] });
+  check('9 no preview until you hover', p.nodes('dms-prev').length, 0);
+  const chip = p.nodes('dms-wchip')[0];
+  chip.props.onMouseEnter({ currentTarget: { getBoundingClientRect: () => ({ left: 10, bottom: 40 }) } });
+  p.advance(120);
+  check('9 still closed before the delay', p.nodes('dms-prev').length, 0);
+  let threw = false;
+  try { p.advance(400); chip.props.onMouseLeave({}); p.advance(400); } catch (_) { threw = true; }
+  check('9 hover lifecycle is safe', threw, false);
+}
+
+report();

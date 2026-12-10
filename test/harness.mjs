@@ -20,10 +20,11 @@ const React = {
  * A page with a session catalog. `connect` scripts what connectWorkspace does; `onStart` what
  * startSession does. Rows may carry `ws` (Workspace id, default `w1`) and `cwd`.
  */
-export function makePage({ sessions, current, tabs, groups, groupOf, connect = 'ok', blankId = 'blank1', onStart = () => {} }) {
+export function makePage({ sessions, current, tabs, groups, groupOf, connect = 'ok', blankId = 'blank1', onStart = () => {}, status = {}, prefs }) {
   const timers = [];
   const page = { now: 1_000_000, started: 0, connected: 0, opened: [], rows: sessions.map((r) => ({ ...r })), current };
   const byId = () => Object.fromEntries(page.rows.map((r) => [r.id, { id: r.id, title: r.title || '', blank: !!r.blank, cwd: r.cwd, running: false, retainedBy: r.id === page.current ? { mainView: 1 } : {}, updatedAt: 0 }]));
+  const statusMap = () => new Map(Object.entries(status).map(([id, s]) => [id, { running: undefined, pendingInteraction: undefined, completionUnread: false, ...s }]));
   const subs = new Set();
   page.list = () => ({ phase: 'ready', ids: page.rows.map((r) => r.id), byId: byId() });
   page.emit = () => { for (const f of [...subs]) f(); };
@@ -33,8 +34,10 @@ export function makePage({ sessions, current, tabs, groups, groupOf, connect = '
     for (const t of timers.splice(0)) { if (t.at <= page.now) t.fn(); else timers.push(t); }
   };
   const session = new Map([[TABS, JSON.stringify({ tabs, pinned: [], seen: {}, current, groups: groups || [], groupOf: groupOf || {} })]]);
+  const shared = new Map();
+  if (prefs) shared.set('dsh-multi-session.prefs.v3', JSON.stringify(prefs));
   const window = {
-    localStorage: storage(new Map()), sessionStorage: storage(session),
+    localStorage: storage(shared), sessionStorage: storage(session),
     addEventListener() {}, removeEventListener() {},
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), CSS: { escape: (s) => s },
   };
@@ -82,26 +85,49 @@ export function makePage({ sessions, current, tabs, groups, groupOf, connect = '
   factory((n) => (n === 'react' ? React : {})).apply(ctx);
   page.tabs = () => { page.advance(200); return JSON.parse(session.get(TABS)).tabs; }; // store writes coalesce for 120 ms
   page.state = () => { page.advance(200); return JSON.parse(session.get(TABS)); };
+  page.prefs = () => { page.advance(200); const raw = shared.get('dsh-multi-session.prefs.v3'); return raw ? JSON.parse(raw) : {}; };
   const seat = seats['conversation.header.leading'];
+  // Render the whole strip the way the host does, so a render-path regression fails here too.
+  page.render = () => seat({ useSessions: (s) => s(page.list()), useSessionStatus: (s) => s(statusMap()), usePanelInfo: (s) => s({ activePanelId: null }) });
   page.clickClose = (id) => {
-    const root = seat({ useSessions: (s) => s(page.list()), useSessionStatus: (s) => s(new Map()), usePanelInfo: (s) => s({ activePanelId: null }) });
-    let btn = null;
-    const render = (n) => {
-      if (!n || btn) return;
-      if (Array.isArray(n)) { n.forEach(render); return; }
-      if (typeof n !== 'object') return;
-      if (typeof n.type === 'function') { render(n.type(n.props)); return; }
-      if (n.props && n.props['data-id'] === id) {
-        btn = [].concat(n.props.children || []).flat(Infinity).find((k) => k && k.props && k.props.className === 'dms-x');
-        return;
-      }
-      if (n.props) render(n.props.children);
-    };
-    render(root);
+    const nodes = walk(page.render());
+    const target = nodes.find((n) => n && n.props && n.props['data-id'] === id);
+    if (!target) throw new Error(`tab ${id} not found`);
+    const btn = [].concat(target.props.children || []).flat(Infinity)
+      .find((k) => k && k.props && String(k.props.className || '').split(' ').includes('dms-x'));
     if (!btn) throw new Error(`close button for ${id} not found`);
     btn.props.onClick({ stopPropagation() {} });
   };
+  // tree helpers: the strip rendered as the host would, flattened to host elements
+  page.nodes = (cls) => walk(page.render()).filter((n) => n && n.props && String(n.props.className || '').split(' ').includes(cls));
+  page.node = (cls) => page.nodes(cls)[0];
+  page.textOf = (n) => {
+    const out = [];
+    const rec = (x) => {
+      if (x == null || x === false) return;
+      if (Array.isArray(x)) { x.forEach(rec); return; }
+      if (typeof x === 'string' || typeof x === 'number') { out.push(String(x)); return; }
+      if (typeof x === 'object' && x.props) rec(x.props.children);
+    };
+    rec(n && n.props ? n.props.children : n);
+    return out.join('');
+  };
+  page.clickNode = (n, extra) => {
+    const ev = { stopPropagation() {}, preventDefault() {}, currentTarget: { getBoundingClientRect: () => ({ left: 0, bottom: 0 }), ...(extra || {}) } };
+    return n.props.onClick(ev);
+  };
   return page;
+}
+
+// walk a rendered element tree into a flat list of host (string-type) nodes
+export function walk(node, out = []) {
+  if (!node || node === false) return out;
+  if (Array.isArray(node)) { for (const n of node) walk(n, out); return out; }
+  if (typeof node !== 'object') return out;
+  if (typeof node.type === 'function') { walk(node.type({ ...node.props }), out); return out; }
+  out.push(node);
+  if (node.props) walk(node.props.children, out);
+  return out;
 }
 
 // the Workspace catalog: one entry per `ws` seen among the rows, listing that Workspace's Sessions
@@ -109,7 +135,7 @@ function workspacesOf(page) {
   const out = new Map();
   for (const r of page.rows) {
     const ws = r.ws || 'w1';
-    if (!out.has(ws)) out.set(ws, { workspaceId: ws, sessionIds: [] });
+    if (!out.has(ws)) out.set(ws, { workspaceId: ws, sessionIds: [], title: r.wsTitle || '', path: r.wsPath || '' });
     out.get(ws).sessionIds.push(r.id);
   }
   return [...out.values()];

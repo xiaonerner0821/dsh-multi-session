@@ -38,6 +38,9 @@ window.__ModuleLoader__.load({
     const MAX_TABS = 60;         // hard cap on remembered tabs (hidden ones included)
     const MAX_CLOSED = 20;
     const RETRY_FAILED_MS = 30000;
+    const UNDO_MS = 5000;        // how long the "closed — undo" pill stays
+    const STACK_SHOW = 10;       // entries offered with a digit hint in the closed-tab stack
+    const HOLD_MS = 420;         // hold Alt+Shift+T this long to open the stack instead of undoing one
     const TB_MIN = 30;
     const TB_MAX = 48;
     const TB_DEFAULT = 36;       // a touch slimmer than the shipped 40px caption
@@ -66,7 +69,21 @@ window.__ModuleLoader__.load({
       rightbar: 'Toggle right sidebar', rightbarNone: 'Open a session to use the right sidebar',
       bottom: 'Toggle bottom panel', bottomNone: 'No bottom panel is installed',
       stRunning: 'Running', stAwaiting: 'Waiting for your approval or answer', stUnread: 'Finished — not read yet',
-      stConnecting: 'Connecting', stIdle: 'Idle', stCold: 'Idle (not kept in memory)',
+      stError: 'Failed — not read yet', stIdle: 'Idle', stConnecting: 'Connecting', stCold: 'Idle (not kept in memory)',
+      attnJump: 'Jump to the next tab that needs you', attnPrev: 'Jump to the previous tab that needs you',
+      attnMany: 'need you', attnOne: 'needs you',
+      wsOther: 'Other sessions', wsScope: 'Workspace', wsNewSession: 'New session in this workspace',
+      wsCloseAll: 'Close every tab of this workspace', wsHide: 'Group tabs by workspace',
+      wsColor: 'Workspace colour', wsEmpty: 'No tabs here',
+      previewOpen: 'Show these tabs', previewNew: 'New session', previewHint: 'Hover a tab to switch to it',
+      fork: 'Fork from this tab', forkHint: 'A copy of the conversation, opened after this tab',
+      closeGroupOthers: 'Close other tabs in this group',
+      undo: 'Undo', undoOne: 'Closed a tab', undoMany: 'Closed tabs',
+      stackTitle: 'Recently closed', stackHint: 'Enter restores, Shift+Enter restores without switching',
+      stackSearch: 'Filter closed tabs', stackRemove: 'Remove from history', stackEmpty: 'Nothing closed yet',
+      stackLimit: 'Newest first · keeps up to 20',
+      justNow: 'just now', minShort: 'm ago', hourShort: 'h ago', dayShort: 'd ago',
+      restoreBg: 'Restore without switching',
       noTabs: 'No session tabs',
       groupNew: 'Add tab to new group', groupAddTo: 'Add tab to group', groupRemove: 'Remove from group', groupUngroup: 'Ungroup',
       groupRename: 'Rename group', groupColor: 'Colour', groupCollapse: 'Collapse group', groupExpand: 'Expand group',
@@ -89,7 +106,21 @@ window.__ModuleLoader__.load({
       rightbar: '切换右侧边栏', rightbarNone: '打开会话后才能使用右侧边栏',
       bottom: '切换底部面板', bottomNone: '当前没有安装底部面板',
       stRunning: '运行中', stAwaiting: '等待你审批或回答', stUnread: '已完成，尚未查看',
-      stConnecting: '连接中', stIdle: '空闲', stCold: '空闲（未常驻内存）',
+      stError: '出错了，尚未查看', stConnecting: '连接中', stIdle: '空闲', stCold: '空闲（未常驻内存）',
+      attnJump: '跳到下一个需要你处理的标签', attnPrev: '跳到上一个需要你处理的标签',
+      attnMany: '个需要你处理', attnOne: '个需要你处理',
+      wsOther: '其他会话', wsScope: '工作区', wsNewSession: '在此工作区新建会话',
+      wsCloseAll: '关闭此工作区的全部标签', wsHide: '按工作区分组',
+      wsColor: '工作区颜色', wsEmpty: '这个工作区没有标签',
+      previewOpen: '看看这些标签', previewNew: '新建会话', previewHint: '点标签即可切换过去',
+      fork: '从此标签分叉', forkHint: '复制这段对话，新标签排在它右边',
+      closeGroupOthers: '关闭同组其他标签',
+      undo: '撤销', undoOne: '已关闭 1 个标签', undoMany: '已关闭 {n} 个标签',
+      stackTitle: '最近关闭', stackHint: '回车恢复，Shift+回车后台恢复不切换',
+      stackSearch: '搜索已关闭的标签', stackRemove: '从记录中移除', stackEmpty: '还没有关闭过标签',
+      stackLimit: '最近关闭的排在最前 · 最多保留 20 条',
+      justNow: '刚刚', minShort: ' 分钟前', hourShort: ' 小时前', dayShort: ' 天前',
+      restoreBg: '后台恢复，不切换',
       noTabs: '没有会话标签',
       groupNew: '添加到新分组', groupAddTo: '添加到分组', groupRemove: '移出分组', groupUngroup: '取消分组',
       groupRename: '重命名分组', groupColor: '颜色', groupCollapse: '折叠分组', groupExpand: '展开分组',
@@ -159,7 +190,7 @@ window.__ModuleLoader__.load({
     }
     const sanitizeClosed = (a) => (Array.isArray(a)
       ? a.filter((c) => c && typeof c.id === 'string')
-        .map((c) => ({ id: c.id, title: String(c.title || ''), index: Number(c.index) || 0, at: Number(c.at) || 0, pinned: !!c.pinned, group: typeof c.group === 'string' ? c.group : undefined }))
+        .map((c) => ({ id: c.id, title: String(c.title || ''), index: Number(c.index) || 0, at: Number(c.at) || 0, pinned: !!c.pinned, group: typeof c.group === 'string' ? c.group : undefined, ws: typeof c.ws === 'string' ? c.ws : undefined, wsTitle: typeof c.wsTitle === 'string' ? c.wsTitle : undefined }))
         .slice(0, MAX_CLOSED)
       : []);
     // what every browser tab shares (preferences + the recently-closed history)
@@ -169,10 +200,16 @@ window.__ModuleLoader__.load({
       const titlebarHeight = v && typeof v.titlebarHeight === 'number' && Number.isFinite(v.titlebarHeight) ? clampTb(v.titlebarHeight) : null;
       const barHeight = v && typeof v.barHeight === 'number' && Number.isFinite(v.barHeight) ? clampBar(v.barHeight) : null;
       const overflow = v && v.overflow === 'shrink' ? 'shrink' : 'scroll';
-      return { placement, titlebarHeight, barHeight, overflow, bottomHidden: !!(v && v.bottomHidden), closed: sanitizeClosed(v && v.closed) };
+      // workspace bands: on by default, one collapsed set and one colour override per workspace
+      const wsBands = !(v && v.wsBands === false);
+      const wsCollapsed = {};
+      if (v && isObj(v.wsCollapsed)) for (const k of Object.keys(v.wsCollapsed)) { if (v.wsCollapsed[k] === true && k.length < 400) wsCollapsed[k] = true; }
+      const wsColor = {};
+      if (v && isObj(v.wsColor)) for (const k of Object.keys(v.wsColor)) { if (k.length < 400 && GROUP_COLORS.some((c) => c.id === v.wsColor[k])) wsColor[k] = v.wsColor[k]; }
+      return { placement, titlebarHeight, barHeight, overflow, bottomHidden: !!(v && v.bottomHidden), wsBands, wsCollapsed, wsColor, closed: sanitizeClosed(v && v.closed) };
     }
     const pageOf = (s) => ({ tabs: s.tabs, pinned: s.pinned, seen: s.seen, current: s.current, groups: s.groups, groupOf: s.groupOf });
-    const prefsOf = (s) => ({ placement: s.placement, titlebarHeight: s.titlebarHeight, barHeight: s.barHeight, overflow: s.overflow, bottomHidden: s.bottomHidden, closed: s.closed });
+    const prefsOf = (s) => ({ placement: s.placement, titlebarHeight: s.titlebarHeight, barHeight: s.barHeight, overflow: s.overflow, bottomHidden: s.bottomHidden, wsBands: s.wsBands, wsCollapsed: s.wsCollapsed, wsColor: s.wsColor, closed: s.closed });
 
     // other pages that have not said goodbye: live ones plus frozen / discarded ones (see OPEN_KEEP_MS)
     function otherOpenPages() {
@@ -381,12 +418,14 @@ window.__ModuleLoader__.load({
       rightbar: () => svg([h('rect', { key: 1, x: 2.25, y: 2.75, width: 11.5, height: 10.5, rx: 2 }), h('path', { key: 2, d: 'M10 2.75v10.5' })]),
       bottom: () => svg([h('rect', { key: 1, x: 2.25, y: 2.75, width: 11.5, height: 10.5, rx: 2 }), h('path', { key: 2, d: 'M2.25 9.75h11.5' })]),
       check: () => svg([h('path', { key: 1, d: 'M3.5 8.25 6.5 11l6-6.25' })], 12),
+      bell: () => svg([h('path', { key: 1, d: 'M4.4 7a3.6 3.6 0 0 1 7.2 0v3.1l1.15 1.65H3.25L4.4 10.1z' }), h('path', { key: 2, d: 'M6.6 13.2a1.45 1.45 0 0 0 2.8 0' })], 13),
+      fork: () => svg([h('circle', { key: 1, cx: 4.6, cy: 4.2, r: 1.6 }), h('circle', { key: 2, cx: 4.6, cy: 11.8, r: 1.6 }), h('circle', { key: 3, cx: 11.4, cy: 8, r: 1.6 }), h('path', { key: 4, d: 'M4.6 5.8v4.4M6.2 4.9h2.6a1.6 1.6 0 0 1 1.6 1.6v.3' })], 13),
     };
 
     // ------------------------------------------------------------------ styles
     const CSS = `
-.dms-strip,.dms-menu{--dms-accent:var(--dsw-alias-brand-primary,#3a6df0);--dms-warn:var(--dsw-alias-state-warn-primary,#e5a00d);--dms-idle:var(--dsw-alias-label-caption,#8a8f99);--dms-mono:ui-monospace,"Cascadia Mono","JetBrains Mono",SFMono-Regular,Consolas,monospace;--dms-r:5px}
-.dms-strip{--dms-h:28px;display:flex;align-items:center;gap:2px;min-width:0;box-sizing:border-box;font-size:12.5px;line-height:1;color:var(--dsw-alias-label-secondary);-webkit-app-region:no-drag;user-select:none}
+.dms-strip,.dms-menu{--dms-accent:var(--dsw-alias-brand-primary,#3a6df0);--dms-warn:var(--dsw-alias-state-warn-primary,#e5a00d);--dms-error:var(--dsw-alias-state-error-primary,#d94a4a);--dms-idle:var(--dsw-alias-label-caption,#8a8f99);--dms-mono:ui-monospace,"Cascadia Mono","JetBrains Mono",SFMono-Regular,Consolas,monospace;--dms-r:6px}
+.dms-strip{--dms-h:28px;position:relative;display:flex;align-items:center;gap:2px;min-width:0;box-sizing:border-box;font-size:12.5px;line-height:1;color:var(--dsw-alias-label-secondary);-webkit-app-region:no-drag;user-select:none}
 .dms-strip *{box-sizing:border-box}
 .dms-strip[data-host=overlay]{--dms-h:clamp(20px,calc(var(--dsh-windows-titlebar-height,40px) - 10px),28px);position:fixed;top:0;height:var(--dsh-windows-titlebar-height,40px);
   left:max(var(--dms-menu-end,180px),calc(var(--dsh-windows-sidebar-width,0px) + 12px));
@@ -400,7 +439,7 @@ window.__ModuleLoader__.load({
 .dms-scroll[data-fade~=r]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
 .dms-scroll[data-fade~=l][data-fade~=r]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent)}
 .dms-tabs{position:relative;display:flex;align-items:center;gap:2px;height:100%;padding:0 2px}
-.dms-tab{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:7px;height:var(--dms-h);min-width:92px;max-width:208px;padding:0 6px 0 9px;border-radius:var(--dms-r);cursor:default;color:var(--dsw-alias-label-tertiary);outline:none;
+.dms-tab{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:7px;height:var(--dms-h);min-width:104px;max-width:236px;padding:0 6px 0 8px;border-radius:var(--dms-r);cursor:default;color:var(--dsw-alias-label-secondary);outline:none;
   transition:background-color .14s ease,color .14s ease,box-shadow .14s ease,opacity .14s ease}
 /* shrink mode: every tab starts from the same width and gives up space equally; scrolling is only a last resort */
 .dms-strip[data-overflow=shrink] .dms-tabs{min-width:0;flex:1 1 auto}
@@ -445,6 +484,7 @@ window.__ModuleLoader__.load({
 .dms-group[data-collapsed] .dms-gchip{box-shadow:inset 0 0 0 .5px rgba(0,0,0,.14),0 0 0 2px color-mix(in srgb,var(--dms-g) 22%,transparent)}
 .dms-gsig{position:absolute;top:-2px;right:-2px;width:8px;height:8px;border-radius:50%;background:var(--dms-accent);box-shadow:0 0 0 1.5px var(--dsw-alias-bg-base,#fff)}
 .dms-gsig[data-state=awaiting]{background:var(--dms-warn);animation:dms-breathe-dot 1.6s ease-in-out infinite}
+.dms-gsig[data-state=error]{background:var(--dms-error)}
 .dms-gsig[data-state=running]{background:#fff;box-shadow:0 0 0 1.5px var(--dms-g),0 0 0 3px var(--dsw-alias-bg-base,#fff);animation:dms-breathe-dot 1.1s ease-in-out infinite}
 @keyframes dms-breathe-dot{0%,100%{transform:scale(.8)}50%{transform:scale(1.1)}}
 .dms-gchip[data-kind=pinned]{min-width:0;width:auto;height:auto;padding:0 3px 0 2px;background:transparent;color:var(--dsw-alias-label-caption);box-shadow:none;cursor:default}
@@ -457,6 +497,83 @@ window.__ModuleLoader__.load({
 .dms-tabs[data-drop-end]::after{content:"";flex:none;width:2px;height:calc(var(--dms-h) - 8px);margin-left:4px;border-radius:1px;background:var(--dms-accent)}
 .dms-strip[data-overflow=shrink] .dms-group{flex:0 1 auto;min-width:0}
 .dms-mi-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--dot);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.18)}
+/* ---- workspace bands. One Workspace = one rail: a slim colour capsule names it,
+ * a hairline in the same colour runs under its tabs, and a 2px bar marks the
+ * Workspace of every tab that sits outside a band (the pinned group). Quiet by
+ * design: the rail carries the grouping, the tabs keep the attention. */
+.dms-band{position:relative;flex:none;display:flex;align-items:center;gap:2px;height:100%;padding:0 5px 0 3px;margin:0 1px;border-radius:var(--dms-r)}
+.dms-band + .dms-band{box-shadow:inset 1px 0 0 var(--dsw-alias-border-l3,rgba(127,127,127,.18))}
+.dms-band::after{content:"";position:absolute;left:6px;right:6px;bottom:calc((100% - var(--dms-h)) / 2 - 3px);height:2px;border-radius:2px;background:var(--dms-w);opacity:.42;pointer-events:none;transition:opacity .16s ease}
+.dms-band[data-collapsed]::after{opacity:.24}
+.dms-band[data-drop=into]{background:color-mix(in srgb,var(--dms-w) 11%,transparent)}
+.dms-wchip{flex:none;display:inline-flex;align-items:center;gap:6px;height:calc(var(--dms-h) - 8px);max-width:158px;padding:0 8px;border-radius:999px;cursor:pointer;outline:none;
+  background:color-mix(in srgb,var(--dms-w) 13%,transparent);color:var(--dsw-alias-label-secondary);
+  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--dms-w) 32%,transparent);
+  font-size:11.5px;font-weight:600;letter-spacing:.01em;transition:background-color .14s ease,color .14s ease,transform .14s cubic-bezier(.3,.7,.2,1)}
+.dms-wchip:hover{background:color-mix(in srgb,var(--dms-w) 21%,transparent);color:var(--dsw-alias-label-primary)}
+.dms-wchip:active{transform:scale(.97)}
+.dms-wchip:focus-visible{box-shadow:0 0 0 1.5px var(--dms-w)}
+.dms-band:hover::after{opacity:.62}
+.dms-wdot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--dms-w);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.16)}
+.dms-band .dms-gcount{color:var(--dsw-alias-label-caption)}
+.dms-wsbar{flex:none;width:2px;height:calc(var(--dms-h) - 15px);border-radius:2px;background:var(--dms-w);opacity:.4;transition:opacity .14s ease}
+.dms-tab[aria-selected=true] .dms-wsbar{opacity:.9}
+/* needs you: one quiet pill for the whole bar, the count in tabular type */
+.dms-attn{display:inline-flex;align-items:center;gap:4px;height:min(24px,var(--dms-h));padding:0 7px;border:0;border-radius:999px;cursor:pointer;
+  background:color-mix(in srgb,var(--dms-warn) 15%,transparent);color:var(--dsw-alias-state-warn-label,var(--dms-warn));
+  font:700 11px/1 var(--dms-mono);font-variant-numeric:tabular-nums;box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--dms-warn) 38%,transparent);
+  transition:background-color .14s ease,transform .14s cubic-bezier(.3,.7,.2,1)}
+.dms-attn:hover{background:color-mix(in srgb,var(--dms-warn) 26%,transparent)}
+.dms-attn:active{transform:scale(.95)}
+.dms-attn:focus-visible{outline:1.5px solid var(--dms-warn);outline-offset:1px}
+/* closed — undo: the one affordance a tab bar is expected to have */
+.dms-undo{position:absolute;right:10px;top:calc(100% + 8px);z-index:30;display:flex;align-items:center;gap:8px;
+  padding:6px 8px 6px 12px;border-radius:999px;background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary);
+  box-shadow:0 0 0 .5px var(--dsw-alias-border-l2,rgba(127,127,127,.3)),0 10px 26px -10px color-mix(in srgb,#000 34%,transparent);
+  font-size:12px;animation:dms-pop .16s ease-out;-webkit-app-region:no-drag;pointer-events:auto;white-space:nowrap}
+.dms-undo-t{white-space:nowrap}
+.dms-undo-b{border:0;border-radius:999px;padding:4px 10px;cursor:pointer;font:600 12px/1 inherit;color:#fff;background:var(--dms-accent);transition:filter .12s ease,transform .12s ease}
+.dms-undo-b:hover{filter:brightness(1.08)}
+.dms-undo-b:active{transform:scale(.96)}
+.dms-undo-b:focus-visible{outline:1.5px solid var(--dsw-alias-bg-base,#fff);outline-offset:1px}
+.dms-undo-x{display:grid;place-items:center;width:20px;height:20px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--dsw-alias-label-caption);cursor:pointer}
+.dms-undo-x:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+/* hover preview of a band or a manual group */
+.dms-prev{position:fixed;z-index:2147483000;min-width:236px;max-width:330px;padding:5px;border-radius:9px;
+  background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary);
+  box-shadow:0 0 0 .5px var(--dsw-alias-border-l2,rgba(127,127,127,.3)),0 14px 34px -10px color-mix(in srgb,#000 34%,transparent);
+  font-size:12.5px;line-height:1.4;-webkit-app-region:no-drag;pointer-events:auto;animation:dms-pop .12s ease-out;box-sizing:border-box}
+.dms-prev *{box-sizing:border-box}
+.dms-prev-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:5px 8px 4px;font-size:11px;color:var(--dsw-alias-label-caption);letter-spacing:.02em}
+.dms-prev-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--dsw-alias-label-secondary)}
+.dms-prev-n{flex:none;font:700 10px/1 var(--dms-mono)}
+.dms-prev-l{display:flex;flex-direction:column;max-height:min(46vh,320px);overflow:auto}
+.dms-prev-i{display:flex;align-items:center;gap:8px;width:100%;padding:5px 8px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.dms-prev-i:hover,.dms-prev-i:focus-visible{background:var(--dsw-alias-interactive-bg-hover);outline:none}
+.dms-prev-lb{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dms-prev-e{padding:8px;color:var(--dsw-alias-label-caption)}
+.dms-prev-new{display:flex;align-items:center;gap:7px;width:100%;margin-top:4px;padding:6px 8px;border:0;border-radius:0 0 6px 6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;text-align:left;cursor:pointer;
+  box-shadow:inset 0 1px 0 var(--dsw-alias-border-l3,rgba(127,127,127,.18))}
+.dms-prev-new:hover,.dms-prev-new:focus-visible{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover);outline:none}
+/* the closed-tab stack */
+.dms-stack{position:absolute;right:8px;top:calc(100% + 8px);z-index:31;display:flex;flex-direction:column;min-width:340px;max-width:410px;max-height:min(64vh,440px);padding:0;overflow:hidden}
+.dms-stack-h{display:flex;align-items:center;justify-content:space-between;padding:9px 10px 3px;font-size:11px;letter-spacing:.02em;color:var(--dsw-alias-label-caption)}
+.dms-stack-n{font:700 10px/1 var(--dms-mono)}
+.dms-stack-q{margin:2px 8px 7px;height:26px;padding:0 9px;border:0;border-radius:6px;background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);font:inherit;outline:none;user-select:text}
+.dms-stack-q:focus{box-shadow:0 0 0 1.5px var(--dms-accent)}
+.dms-stack-l{flex:1 1 auto;min-height:0;overflow:auto;padding:0 5px 4px}
+.dms-stack-i{display:flex;align-items:center;gap:8px;width:100%;padding:5px 7px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.dms-stack-i[data-sel]{background:var(--dsw-alias-interactive-bg-hover)}
+.dms-stack-i:disabled{color:var(--dsw-alias-label-caption);cursor:default}
+.dms-stack-k{flex:none;width:12px;font:600 9.5px/1 var(--dms-mono);color:var(--dsw-alias-label-caption)}
+.dms-stack-t{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dms-stack-w{flex:none;max-width:98px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;color:var(--dsw-alias-label-caption);padding:1px 5px;border-radius:999px;background:var(--dsw-alias-interactive-bg-hover)}
+.dms-stack-d{flex:none;font-size:10.5px;color:var(--dsw-alias-label-caption);font-variant-numeric:tabular-nums}
+.dms-stack-e{padding:10px;color:var(--dsw-alias-label-caption)}
+.dms-stack-f{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px 8px;box-shadow:inset 0 1px 0 var(--dsw-alias-border-l3,rgba(127,127,127,.2))}
+.dms-stack-hint{font-size:10.5px;line-height:1.35;color:var(--dsw-alias-label-caption)}
+.dms-stack-clr{border:0;background:transparent;color:var(--dms-accent);font:inherit;cursor:pointer;padding:2px 5px;border-radius:4px}
+.dms-stack-clr:hover{background:var(--dsw-alias-interactive-bg-hover)}
 .dms-sws{display:flex;flex-wrap:wrap;gap:7px;padding:5px 10px 7px}
 .dms-sw{width:18px;height:18px;padding:0;border:0;border-radius:50%;background:var(--sw);cursor:pointer;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.18);transition:transform .12s cubic-bezier(.3,.7,.2,1),box-shadow .12s}
 .dms-sw:hover{transform:scale(1.14)}
@@ -500,6 +617,9 @@ window.__ModuleLoader__.load({
 /* waiting for you: an amber dot that breathes a halo */
 .dms-sig[data-state=awaiting] > i:first-child{position:relative;z-index:1;width:7px;height:7px;box-shadow:none;background:var(--dms-warn);opacity:1}
 .dms-sig[data-state=awaiting]::after{content:"";position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:color-mix(in srgb,var(--dms-warn) 45%,transparent);animation:dms-breathe 1.6s ease-in-out infinite}
+/* a run that failed: a solid red dot, read like the unread one but unmistakable */
+.dms-sig[data-state=error] > i:first-child{width:7px;height:7px;box-shadow:0 0 0 2px color-mix(in srgb,var(--dms-error) 24%,transparent);background:var(--dms-error);opacity:1;animation:dms-land .4s cubic-bezier(.3,1.6,.5,1) both}
+.dms-tab[data-state=error]:not([aria-selected=true]) .dms-label{color:var(--dms-error)}
 @keyframes dms-eq{0%,100%{transform:scaleY(.34)}50%{transform:scaleY(1)}}
 @keyframes dms-wave{0%,60%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-1.5px)}}
 @keyframes dms-breathe{0%,100%{transform:scale(.55);opacity:.9}50%{transform:scale(1);opacity:.15}}
@@ -581,6 +701,12 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         // so a session read in one page, or waiting for an answer in another, would otherwise disagree here.
         const readShared = createCell(readReadMap());
         const pendingShared = createCell(readPendingMap());
+        // Shared, non-reactive view facts: the states the bar rendered last (attention routing reads them), plus
+        // two small cells for the undo pill and the closed-tab stack.
+        const stateFacts = { map: new Map() };
+        const errors = createCell(new Map()); // id -> time its last run failed, cleared when its tab is opened
+        const undoCell = createCell(null);    // { ids, at } — the batch the pill can bring back
+        const stackCell = createCell(false);  // the closed-tab stack is open
         const unreadSince = new Map(); // id -> when this page first showed it as unread
         ctx.effect(() => {
           if (!local) return undefined;
@@ -853,11 +979,40 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           return list && list.byId ? s.tabs.filter((id) => list.byId[id]) : [];
         };
         const pinnedCount = (st) => st.pinned.length;
-        // tabs on screen: a collapsed group shows only its chip
-        const shownTabs = (list, st) => {
+        // The strip in visual order: pinned first, then one band per Workspace (in the order those Workspaces
+        // first appear), and inside a band the tab's own order. Bands are derived, never stored, so a Session
+        // can never sit in the wrong band; only which bands are collapsed is remembered.
+        const layoutBands = (list, st) => {
           const s = st || store.get();
           const folded = new Set(s.groups.filter((g) => g.collapsed).map((g) => g.id));
-          return visibleTabs(list, s).filter((id) => !folded.has(s.groupOf[id]));
+          const base = visibleTabs(list, s).filter((id) => !folded.has(s.groupOf[id]));
+          const wsv = wsView(list, s);
+          const cur = currentOf(list);
+          // grouping by workspace turned off: one unnamed container, in plain tab order
+          if (s.wsBands === false) {
+            return { bands: [{ key: '', meta: wsv.meta(''), ids: base, all: base, collapsed: false }], multi: false, wsv };
+          }
+          const bands = [];
+          const by = new Map();
+          for (const id of base) {
+            const key = wsv.keyOf(id);
+            if (!by.has(key)) { const band = { key, meta: wsv.meta(key), ids: [], collapsed: false }; by.set(key, band); bands.push(band); }
+            by.get(key).ids.push(id);
+          }
+          const multi = bands.length > 1 && s.wsBands !== false;          for (const band of bands) {
+            band.all = band.ids.slice();
+            band.collapsed = multi && wsCollapsedOf(s, band.key);
+            // a collapsed band keeps the tab you are looking at, so the current session is never hidden
+            if (band.collapsed) band.ids = band.ids.filter((id) => id === cur);
+          }
+          return { bands, multi, wsv };
+        };
+        // tabs on screen, in the order the strip draws them
+        const shownTabs = (list, st) => {
+          const { bands } = layoutBands(list, st);
+          const out = [];
+          for (const band of bands) out.push(...band.ids);
+          return out;
         };
         const normalizeOrder = (s) => {
           const pinned = new Set(s.pinned);
@@ -890,6 +1045,42 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         };
 
         const pendingGroupJoin = { gid: null, before: null, at: 0 };
+        // A fork, or a batch restore, wants its new tab right next to the tab it came from.
+        const pendingPlace = { after: null, at: 0 };
+        const wsFsSep = /[\\/]+/;
+        const baseName = (p) => { const parts = String(p || '').split(wsFsSep).filter(Boolean); return parts.length ? parts[parts.length - 1] : ''; };
+        const wsHash = (s) => { let n = 2166136261; for (let i = 0; i < s.length; i++) { n ^= s.charCodeAt(i); n = Math.imul(n, 16777619) >>> 0; } return n; };
+        // One place decides how a Session is attributed to a Workspace and how that Workspace is drawn:
+        // the Workspace catalog first, the Session's own cwd second, a neutral bucket last.
+        const wsView = (list, st) => {
+          let index = new Map();
+          try {
+            const ws = optional('workspaces');
+            const items = (ws && ws.list && ws.list.getSnapshot().items) || [];
+            for (const item of items) if (item && typeof item.workspaceId === 'string') index.set(item.workspaceId, item);
+          } catch (_) { /* the catalog is optional */ }
+          const keyOf = (id) => {
+            for (const [wid, item] of index) if (item.sessionIds && item.sessionIds.indexOf(id) >= 0) return `w:${wid}`;
+            const summary = list && list.byId ? list.byId[id] : undefined;
+            if (summary && summary.cwd) return `c:${summary.cwd}`;
+            return '';
+          };
+          const meta = (key) => {
+            const pick = (st && st.wsColor && st.wsColor[key]) || GROUP_COLORS[wsHash(key || '-') % GROUP_COLORS.length].id;
+            if (!key) return { title: t('wsOther'), color: colorOf('slate'), colorId: 'slate' };
+            if (key.slice(0, 2) === 'w:') {
+              const item = index.get(key.slice(2));
+              const path = item ? item.path : '';
+              return { title: (item && item.title) || baseName(path) || t('wsOther'), color: colorOf(pick), colorId: pick, path };
+            }
+            const path = key.slice(2);
+            return { title: baseName(path) || path, color: colorOf(pick), colorId: pick, path };
+          };
+          return { keyOf, meta, index };
+        };
+        const wsCollapsedOf = (st, key) => !!(st && st.wsCollapsed && st.wsCollapsed[key]);
+        // what "needs you" means, strongest first: an approval or question, a failed run, then an unread finish
+        const ATTENTION_RANK = { awaiting: 3, error: 2, unread: 1 };
         store.subscribe(() => {
           if (!pendingGroupJoin.gid) return;
           const s = store.get();
@@ -934,6 +1125,12 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               const panel = ctx.layout.panelInfo && ctx.layout.panelInfo.getSnapshot();
               if (panel && panel.activePanelId !== null) ctx.layout.selectPanel(null);
             } catch (_) { /* layout optional */ }
+            // opening a tab acknowledges its failure, and unfolds the band it lives in
+            const bad = errors.get();
+            if (bad.has(id)) { const m = new Map(bad); m.delete(id); errors.set(m); }
+            const st = store.get();
+            const key = wsView(listSnap(), st).keyOf(id);
+            if (key && wsCollapsedOf(st, key)) actions.setWsCollapsed(key, false);
             if (actions.current() === id) return;
             ctx.uiWorkspace.openSession(id);
           },
@@ -967,7 +1164,11 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               }
             }
             const now = Date.now();
-            const records = [...closing].map((id) => ({ id, title: titleOf(list && list.byId && list.byId[id], t), index: s0.tabs.indexOf(id), at: now, pinned: s0.pinned.includes(id), group: s0.groupOf[id] || undefined }));
+            const wsv = wsView(list, s0);
+            const records = [...closing].map((id) => {
+              const key = wsv.keyOf(id);
+              return { id, title: titleOf(list && list.byId && list.byId[id], t), index: s0.tabs.indexOf(id), at: now, pinned: s0.pinned.includes(id), group: s0.groupOf[id] || undefined, ws: key || undefined, wsTitle: key ? wsv.meta(key).title : undefined };
+            });
             store.set((s) => {
               const seen = { ...s.seen };
               for (const id of closing) delete seen[id];
@@ -976,6 +1177,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               for (const id of closing) delete groupOf[id];
               return normalizeOrder({ ...s, tabs: s.tabs.filter((id) => !closing.has(id)), pinned: s.pinned.filter((id) => !closing.has(id)), seen, closed, groupOf });
             });
+            // the pill that offers the batch back, like a browser's "tab closed — undo"
+            undoCell.set({ ids: [...closing], at: now });
             if (cur && closing.has(cur)) {
               if (fallback) actions.activate(fallback);
               else {
@@ -986,7 +1189,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           },
           closeOthers(id) { const s = store.get(); actions.close(s.tabs.filter((x) => x !== id && !s.pinned.includes(x))); },
           closeRight(id) { const s = store.get(); actions.close(s.tabs.slice(s.tabs.indexOf(id) + 1).filter((x) => !s.pinned.includes(x))); },
-          reopen(targetId) {
+          reopen(targetId, opts) {
             const list = listSnap();
             const s0 = store.get();
             const pool = targetId ? s0.closed.filter((c) => c.id === targetId) : s0.closed;
@@ -1005,9 +1208,23 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               if (!rec.pinned && rec.group && s.groups.some((g) => g.id === rec.group)) groupOf[rec.id] = rec.group;
               return normalizeOrder({ ...s, tabs, pinned, groupOf, seen: { ...s.seen, [rec.id]: Date.now() }, closed: s.closed.filter((c) => c.id !== rec.id && !skipped.has(c)) });
             });
-            actions.activate(rec.id);
+            // a background restore puts the tab back without moving the main view
+            if (!(opts && opts.background)) actions.activate(rec.id);
             return true;
           },
+          /** Undo the last close: bring back every tab of that batch; the first one in front. */
+          undoClose() {
+            const batch = undoCell.get();
+            undoCell.set(null);
+            if (!batch || !batch.ids.length) return actions.reopen();
+            const order = [...batch.ids];
+            let any = false;
+            for (let i = order.length - 1; i >= 0; i--) any = actions.reopen(order[i], { background: i > 0 }) || any;
+            return any;
+          },
+          forgetClosed(id) { store.set((s) => ({ ...s, closed: s.closed.filter((c) => c.id !== id) })); },
+          openStack() { stackCell.set(true); },
+          closeStack() { stackCell.set(false); },
           clearClosed() { store.set((s) => ({ ...s, closed: [] })); },
           reorder(id, toIndex) {
             store.set((s) => {
@@ -1161,6 +1378,77 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             }
           },
           groupClose(gid) { const s = store.get(); actions.close(s.tabs.filter((id) => s.groupOf[id] === gid)); },
+          closeGroupOthers(id) {
+            const s = store.get();
+            const gid = s.groupOf[id];
+            if (!gid) return;
+            actions.close(s.tabs.filter((x) => x !== id && s.groupOf[x] === gid && !s.pinned.includes(x)));
+          },
+          // ---- workspace bands
+          setWsCollapsed(key, v) {
+            if (!key) return;
+            store.set((s) => {
+              const wsCollapsed = { ...s.wsCollapsed };
+              if (v) wsCollapsed[key] = true; else delete wsCollapsed[key];
+              return { ...s, wsCollapsed };
+            });
+          },
+          wsSet(key, patch) {
+            if (!key || !patch) return;
+            store.set((s) => {
+              const next = { ...s };
+              if (patch.color) next.wsColor = { ...s.wsColor, [key]: patch.color };
+              if ('collapsed' in patch) {
+                const wsCollapsed = { ...s.wsCollapsed };
+                if (patch.collapsed) wsCollapsed[key] = true; else delete wsCollapsed[key];
+                next.wsCollapsed = wsCollapsed;
+              }
+              return next;
+            });
+          },
+          setWsBands(v) { store.set((s) => ({ ...s, wsBands: !!v })); },
+          newSessionIn(key) {
+            try { ctx.layout.selectPanel(null); } catch (_) { /* ignore */ }
+            const wsId = key && key.slice(0, 2) === 'w:' ? key.slice(2) : undefined;
+            if (wsId) { ctx.uiWorkspace.startSession(wsId); return; }
+            const list = listSnap();
+            const s = store.get();
+            const wsv = wsView(list, s);
+            actions.newSession(s.tabs.find((id) => wsv.keyOf(id) === key));
+          },
+          closeWs(key) {
+            const s = store.get();
+            const wsv = wsView(listSnap(), s);
+            actions.close(s.tabs.filter((id) => wsv.keyOf(id) === key));
+          },
+          /** Jump to the next (or previous) tab that needs an answer, an approval, or a look. */
+          attention(dir) {
+            const list = listSnap();
+            const st = store.get();
+            const order = shownTabs(list, st);
+            const pool = order.filter((id) => ATTENTION_RANK[stateFacts.map.get(id)] > 0);
+            if (!pool.length) return false;
+            const cur = actions.current();
+            const i = pool.indexOf(cur);
+            let next;
+            if (i >= 0) next = pool[(i + dir + pool.length) % pool.length];
+            else {
+              const at = order.indexOf(cur);
+              next = dir > 0
+                ? (pool.find((id) => order.indexOf(id) > at) || pool[0])
+                : ([...pool].reverse().find((id) => order.indexOf(id) < at) || pool[pool.length - 1]);
+            }
+            if (next) actions.activate(next);
+            return !!next;
+          },
+          /** Fork the conversation behind a tab; the copy lands right next to it. */
+          async fork(id) {
+            const api = ctx.uiWorkspace;
+            if (!api || typeof api.forkSession !== 'function') return false;
+            pendingPlace.after = id;
+            pendingPlace.at = Date.now();
+            try { await api.forkSession(id); return true; } catch (_) { pendingPlace.after = null; return false; }
+          },
           groupShift(gid, delta) {
             store.set((s) => {
               const [a, b] = groupRange(s, gid);
@@ -1249,6 +1537,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         let lastCurrent;
         let lastActiveTab;
         const refs = new Map();
+        const faceOffs = new Map(); // id -> unsubscribe from that Session's lifecycle snapshot (error tracking)
         const failed = new Map(); // id -> time of failure
         let scheduled = false;
         let disposed = false;
@@ -1306,7 +1595,12 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               };
             }
             const tabs = s.tabs.slice();
-            const at = prev ? tabs.indexOf(prev) : -1;
+            let at = prev ? tabs.indexOf(prev) : -1;
+            // a fork (or a restored batch) asked to land next to a particular tab
+            if (pendingPlace.after && Date.now() - pendingPlace.at < 20000) {
+              const near = tabs.indexOf(pendingPlace.after);
+              if (near >= 0) at = near;
+            }
             const minIndex = pinnedCount(s); // new tabs never land inside the pinned group
             tabs.splice(Math.max(minIndex, at + 1), 0, cur);
             // cap remembered tabs: drop the stalest non-pinned, non-current ones
@@ -1352,6 +1646,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             refs.delete(id);
             nextWarm.delete(id);
             changed = true;
+            const off = faceOffs.get(id);
+            if (off) { faceOffs.delete(id); try { off(); } catch (_) { /* already gone */ } }
             try { ref.release(); } catch (_) { /* already released */ }
           }
           for (const id of want) {
@@ -1359,6 +1655,24 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             let ref;
             try { ref = sessions.retain(id, { source: RETAIN_SOURCE }); } catch (_) { failed.set(id, now); continue; }
             refs.set(id, ref);
+            // a retained Session exposes its lifecycle snapshot: that is where a failed run is visible at all
+            try {
+              const face = ref && ref.binding && ref.binding.session;
+              if (face && typeof face.subscribe === 'function' && typeof face.getSnapshot === 'function') {
+                const read = () => {
+                  const snap = face.getSnapshot() || {};
+                  const bad = !!(snap.lastAgentError || snap.promptError);
+                  const cur = errors.get();
+                  const has = cur.has(id);
+                  if (bad && !snap.running) {
+                    if (!has) { const m = new Map(cur); m.set(id, Date.now()); errors.set(m); }
+                  } else if (!bad && has) { const m = new Map(cur); m.delete(id); errors.set(m); }
+                };
+                const off = face.subscribe(read);
+                faceOffs.set(id, typeof off === 'function' ? off : () => {});
+                read();
+              }
+            } catch (_) { /* a Session without a readable face simply shows no error state */ }
             nextWarm.set(id, 'pending');
             changed = true;
             Promise.resolve(ref.ready).then(() => {
@@ -1425,6 +1739,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             disposed = true;
             un1(); un2(); clearInterval(retry); if (restoreTimeout) clearTimeout(restoreTimeout);
             store.flush();
+            for (const off of faceOffs.values()) { try { off(); } catch (_) { /* ignore */ } }
+            faceOffs.clear();
             for (const ref of refs.values()) { try { ref.release(); } catch (_) { /* ignore */ } }
             refs.clear();
           };
@@ -1467,6 +1783,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         // Fixed keys handled locally: the shortcut registry rejects Alt+Shift defaults on Web and
         // drops every default of a command when any profile is rejected, so these never fired.
         ctx.effect(() => {
+          let holdTimer = null;
           const onKey = (e) => {
             if (e.defaultPrevented || e.isComposing || e.repeat && !/^Arrow/.test(e.code)) return;
             if (e.ctrlKey || e.metaKey) return;
@@ -1481,11 +1798,20 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               else if (code === 'ArrowLeft') run = () => actions.step(-1);
               else if (/^Digit[1-9]$/.test(code)) { const n = Number(code.slice(5)); run = () => actions.jump(n); }
               else if (code === 'KeyW') run = () => { const c = actions.current(); if (c) actions.close([c]); };
-              else if (code === 'KeyT') run = () => actions.reopen();
               else if (code === 'KeyN') run = () => actions.newSession();
               else if (code === 'KeyG') run = () => { const c = actions.current(); if (c) actions.groupNew([c]); };
               else if (code === 'KeyU') run = () => { const c = actions.current(); if (c) actions.groupRemove(c); };
               else if (code === 'KeyC') run = () => { const c = actions.current(); const g = c && store.get().groupOf[c]; if (g) actions.groupToggle(g); };
+              else if (code === 'KeyJ') run = () => actions.attention(1);
+              else if (code === 'KeyK') run = () => actions.attention(-1);
+              else if (code === 'KeyT') {
+                // tap = undo the last close, hold = open the closed-tab stack
+                e.preventDefault();
+                e.stopPropagation();
+                if (holdTimer !== null) { clearTimeout(holdTimer); holdTimer = null; actions.openStack(); return; }
+                holdTimer = setTimeout(() => { holdTimer = null; actions.openStack(); }, HOLD_MS);
+                return;
+              }
               if (!run) return;
               e.preventDefault();
               e.stopPropagation();
@@ -1504,8 +1830,20 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               actions.shiftTab(c, code === 'ArrowRight' ? 1 : -1);
             }
           };
+          // Alt+Shift+T: released before the hold threshold means "bring the last close back"
+          const onKeyUp = (e) => {
+            if (e.code !== 'KeyT' || holdTimer === null) return;
+            clearTimeout(holdTimer);
+            holdTimer = null;
+            actions.reopen();
+          };
           window.addEventListener('keydown', onKey, true);
-          return () => window.removeEventListener('keydown', onKey, true);
+          window.addEventListener('keyup', onKeyUp, true);
+          return () => {
+            if (holdTimer !== null) { clearTimeout(holdTimer); holdTimer = null; }
+            window.removeEventListener('keydown', onKey, true);
+            window.removeEventListener('keyup', onKeyUp, true);
+          };
         }, 'multi-session: keyboard');
 
         // ---------------- React glue
@@ -1578,6 +1916,112 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         const Sep = () => h('div', { className: 'dms-ms', role: 'separator' });
         const Head = ({ children }) => h('div', { className: 'dms-mh', role: 'presentation' }, children);
 
+        // Hover preview of a workspace band or a manual group: what is inside, newest first, one click away.
+        function Preview({ x, y, title, ids, list, states, onPick, onNew, newLabel, hint, onStay, onLeave, tr }) {
+          const rows = ids.slice(0, 14);
+          return h('div', {
+            className: 'dms-prev', style: { left: x, top: y }, role: 'menu', 'aria-label': title,
+            onMouseEnter: onStay, onMouseLeave: onLeave, onContextMenu: (e) => e.preventDefault(),
+          },
+          h('div', { className: 'dms-prev-h' }, h('span', { className: 'dms-prev-t' }, title), h('span', { className: 'dms-prev-n' }, String(ids.length))),
+          rows.length
+            ? h('div', { className: 'dms-prev-l' }, rows.map((id) => {
+              const summary = list && list.byId ? list.byId[id] : undefined;
+              const state = (states && states.get(id)) || 'idle';
+              return h('button', {
+                key: id, type: 'button', className: 'dms-prev-i', onClick: () => onPick(id), title: titleOf(summary, tr), 'data-state': state,
+              },
+              h('span', { className: 'dms-sig', 'data-state': state, 'aria-hidden': true }, h('i'), h('i'), h('i')),
+              h('span', { className: 'dms-prev-lb' }, titleOf(summary, tr)));
+            }))
+            : h('div', { className: 'dms-prev-e' }, hint),
+          h('button', { type: 'button', className: 'dms-prev-new', onClick: onNew }, h(Icon.plus), h('span', null, newLabel)));
+        }
+
+        // The closed-tab stack: explicit, searchable, keyboard-driven.
+        function StackPanel({ items, list, t: tr, onRestore, onForget, onClear, onClose }) {
+          const [filter, setFilter] = useState('');
+          const [sel, setSel] = useState(0);
+          const boxRef = useRef(null);
+          const titleOfRow = (c) => {
+            const live = list && list.byId ? list.byId[c.id] : undefined;
+            return titleOf(live, tr) || c.title || tr('untitled');
+          };
+          const rows = items.filter((c) => {
+            if (!filter) return true;
+            const q = filter.toLowerCase();
+            return titleOfRow(c).toLowerCase().includes(q) || String(c.wsTitle || '').toLowerCase().includes(q);
+          });
+          const at = Math.min(sel, Math.max(0, rows.length - 1));
+          useEffect(() => {
+            const el = boxRef.current && boxRef.current.querySelector('[data-sel]');
+            if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+          });
+          const onKeyDown = (e) => {
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); return; }
+            if (e.key === 'ArrowDown') { e.preventDefault(); setSel(Math.min(rows.length - 1, at + 1)); return; }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setSel(Math.max(0, at - 1)); return; }
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              const rec = rows[at];
+              if (rec) onRestore(rec.id, e.shiftKey);
+              return;
+            }
+            if (e.key === 'Delete' || e.key === 'Backspace') {
+              e.preventDefault();
+              const rec = rows[at];
+              if (rec) onForget(rec.id);
+            }
+          };
+          return h('div', {
+            ref: boxRef, className: 'dms-menu dms-stack', role: 'dialog', 'aria-label': tr('stackTitle'),
+            onKeyDown, onContextMenu: (e) => e.preventDefault(),
+          },
+          h('div', { className: 'dms-stack-h' }, h('span', null, tr('stackTitle')), h('span', { className: 'dms-stack-n' }, String(items.length))),
+          h('input', {
+            className: 'dms-stack-q', value: filter, placeholder: tr('stackSearch'), autoFocus: true, spellCheck: false, 'aria-label': tr('stackSearch'),
+            onChange: (e) => { setFilter(e.target.value); setSel(0); },
+          }),
+          rows.length
+            ? h('div', { className: 'dms-stack-l' }, rows.map((c, i) => {
+              const live = list && list.byId ? list.byId[c.id] : undefined;
+              return h('button', {
+                key: c.id, type: 'button', className: 'dms-stack-i', 'data-sel': i === at ? '' : undefined,
+                'aria-current': i === at, disabled: !live,
+                onMouseEnter: () => setSel(i),
+                onClick: (e) => onRestore(c.id, e.shiftKey),
+                title: live ? `${tr('reopen')} · ${tr('stackHint')}` : tr('untitled'),
+              },
+              h('span', { className: 'dms-stack-k' }, i < STACK_SHOW ? String(i + 1) : ''),
+              h('span', { className: 'dms-stack-t' }, titleOfRow(c)),
+              c.wsTitle ? h('span', { className: 'dms-stack-w' }, c.wsTitle) : null,
+              h('span', { className: 'dms-stack-d' }, relTime(c.at, tr)));
+            }))
+            : h('div', { className: 'dms-stack-e' }, tr('stackEmpty')),
+          h('div', { className: 'dms-stack-f' },
+            h('span', { className: 'dms-stack-hint' }, tr('stackHint')),
+            items.length ? h('button', { type: 'button', className: 'dms-stack-clr', onClick: onClear }, tr('clearRecent')) : null));
+        }
+
+        const relTime = (at, tr) => {
+          if (!at) return '';
+          const d = Date.now() - at;
+          if (d < 60000) return tr('justNow');
+          if (d < 3600000) return `${Math.round(d / 60000)}${tr('minShort')}`;
+          if (d < 86400000) return `${Math.round(d / 3600000)}${tr('hourShort')}`;
+          return `${Math.round(d / 86400000)}${tr('dayShort')}`;
+        };
+
+        // "Closed — undo": the same affordance a browser gives you, in the strip's own corner.
+        function UndoPill({ batch, onUndo, onDismiss, tr }) {
+          if (!batch || !batch.ids.length) return null;
+          const n = batch.ids.length;
+          return h('div', { className: 'dms-undo', role: 'status' },
+            h('span', { className: 'dms-undo-t' }, n > 1 ? tr('undoMany').replace('{n}', String(n)) : tr('undoOne')),
+            h('button', { type: 'button', className: 'dms-undo-b', onClick: onUndo }, tr('undo')),
+            h('button', { type: 'button', className: 'dms-undo-x', 'aria-label': tr('close'), onClick: onDismiss }, h(Icon.close)));
+        }
+
         function statusOf(id, summary, st, warmMap, isCurrent, ignoreUnread) {
           if (st && st.pendingInteraction) return 'awaiting';
           const running = st && st.running !== undefined ? st.running : (summary && summary.running);
@@ -1588,7 +2032,9 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           if (!isCurrent && !w) return 'cold';
           return 'idle';
         }
-        const statusLabel = { awaiting: 'stAwaiting', running: 'stRunning', unread: 'stUnread', connecting: 'stConnecting', idle: 'stIdle', cold: 'stCold' };
+        // A run that ended in an error outranks "finished, unread" until its tab is opened again.
+        const stateWithError = (id, base, errors) => (errors.has(id) && (base === 'unread' || base === 'idle') ? 'error' : base);
+        const statusLabel = { awaiting: 'stAwaiting', running: 'stRunning', unread: 'stUnread', error: 'stError', connecting: 'stConnecting', idle: 'stIdle', cold: 'stCold' };
 
         // marquee: reveal the full title on hover by scrolling the text, only when it overflows
         const startMarquee = (tabEl) => {
@@ -1607,7 +2053,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         const stopMarquee = (tabEl) => { tabEl.removeAttribute('data-marquee'); };
 
         const Tab = memo(function Tab(p) {
-          const { id, index, title, state, selected, focusable, pinned, renaming, draft, dropSide, dragging, renameError, cwd, api, gcolor } = p;
+          const { id, index, title, state, selected, focusable, pinned, renaming, draft, dropSide, dragging, renameError, cwd, api, gcolor, wsColor } = p;
           const tip = [title, p.pinnedLabel, p.stateLabel, cwd].filter(Boolean).join('\n');
           return h('div', {
             'data-id': id,
@@ -1623,7 +2069,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             'data-dragging': dragging || undefined,
             'data-drop': dropSide,
             'data-grouped': gcolor ? true : undefined,
-            style: gcolor ? { '--dms-g': gcolor } : undefined,
+            style: wsColor ? { '--dms-w': wsColor, ...(gcolor ? { '--dms-g': gcolor } : {}) } : (gcolor ? { '--dms-g': gcolor } : undefined),
             onClick: () => { if (!renaming) api.current.activate(id); },
             onDoubleClick: (e) => { e.preventDefault(); api.current.startRename(id); },
             onAuxClick: (e) => { if (e.button === 1) { e.preventDefault(); if (!pinned) api.current.close(id); } },
@@ -1639,6 +2085,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             onDragEnd: () => api.current.dragEnd(),
           },
           h('span', { className: 'dms-sig', 'data-state': state, 'aria-hidden': true }, h('i'), h('i'), h('i')),
+          wsColor ? h('span', { className: 'dms-wsbar', 'aria-hidden': true }) : null,
           renaming
             ? h('input', {
               className: 'dms-input', value: draft, autoFocus: true, 'aria-label': p.renameLabel, spellCheck: false,
@@ -1755,6 +2202,20 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const [drag, setDrag] = useState(null); // { id | gid, over, side }
           const [gRenaming, setGRenaming] = useState(null);
           const [gDraft, setGDraft] = useState('');
+          const [tip, setTip] = useState(null); // { kind: 'ws' | 'group', key, x, y }
+          const tipShow = useRef(0);
+          const tipHide = useRef(0);
+          const undoBatch = useCell(undoCell);
+          const stackOpen = useCell(stackCell);
+          useEffect(() => {
+            if (!undoBatch) return undefined;
+            const at = undoBatch.at;
+            const timer = setTimeout(() => {
+              const now = undoCell.get();
+              if (now && now.at === at) undoCell.set(null);
+            }, UNDO_MS);
+            return () => clearTimeout(timer);
+          }, [undoBatch && undoBatch.at]);
           const zh = t('groupUnnamed') === ZH.groupUnnamed;
           const stripRef = useRef(null);
           const scrollRef = useRef(null);
@@ -1771,7 +2232,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const unseen = useCell(unseenDone);
           const readMap = useCell(readShared);
           const pendingMap = useCell(pendingShared);
-          const RANK = { awaiting: 4, running: 3, unread: 2, connecting: 1 };
+          const errSet = useCell(errors);
+          const RANK = { awaiting: 5, error: 4, running: 3, unread: 2, connecting: 1 };
           const states = new Map();
           const unreadCandidates = new Set(); // shown as unread before cross-page read facts are applied
           const readElsewhere = new Set();    // unread here, but some page has shown it since the run ended
@@ -1792,6 +2254,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               const summary = list.byId[id];
               const status = statusMap.get(id);
               let s = statusOf(id, summary, status, warmMap, id === cur);
+              s = stateWithError(id, s, errSet);
               const running = status && status.running !== undefined ? status.running : (summary && summary.running);
               // a tab this page has not loaded yet cannot see its pending interaction; another page may
               if (s !== 'awaiting' && running && remotePending && remotePending.has(id)) s = 'awaiting';
@@ -1804,10 +2267,13 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                   s = statusOf(id, summary, status, warmMap, id === cur, true);
                 }
               }
+              s = stateWithError(id, s, errSet);
               states.set(id, s);
               if ((RANK[s] || 0) > (RANK[curState] || 0)) curState = s;
             }
           }
+          // attention routing and the toolbar count read the states this render produced
+          stateFacts.map = states;
           const curGroup = activeId && st.groupOf[activeId] ? groupById.get(st.groupOf[activeId]) : null;
           useEffect(() => { if (curGroup && curGroup.collapsed) actions.groupSet(curGroup.id, { collapsed: false }); }, [curGroup && curGroup.id, curGroup && curGroup.collapsed]);
           const readShowKey = useRef(null);
@@ -2104,6 +2570,21 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             startGroupRename: (gid) => { setMenu(null); setGRenaming(gid); setGDraft((groupById.get(gid) || {}).name || ''); },
             commitGroupRename: () => { const gid = gRenaming; setGRenaming(null); if (gid) actions.groupSet(gid, { name: gDraft }); },
             cancelGroupRename: () => setGRenaming(null),
+            // hover preview: a short delay in, a longer one out so the pointer can travel into the card
+            hoverTip: (kind, key, el) => {
+              clearTimeout(tipShow.current);
+              clearTimeout(tipHide.current);
+              tipShow.current = setTimeout(() => {
+                const r = el.getBoundingClientRect();
+                setTip({ kind, key, x: Math.round(r.left), y: Math.round(r.bottom + 6) });
+              }, 220);
+            },
+            keepTip: () => { clearTimeout(tipHide.current); },
+            leaveTip: () => {
+              clearTimeout(tipShow.current);
+              clearTimeout(tipHide.current);
+              tipHide.current = setTimeout(() => setTip(null), 260);
+            },
           };
 
           const labels = {
@@ -2112,16 +2593,20 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const firstFocusable = activeId && shown.includes(activeId) ? activeId : shown[0];
           const pc = tabs.filter((id) => pinnedSet.has(id)).length;
           const tabNodes = [];
+          const wsMeta = new Map();
           const tabEl = (id) => {
             const summary = list.byId[id];
             const isPinned = pinnedSet.has(id);
             const g = st.groupOf[id] ? groupById.get(st.groupOf[id]) : null;
             const state = states.get(id) || statusOf(id, summary, statusMap.get(id), warmMap, id === cur);
             const i = shown.indexOf(id);
+            const wkey = wsv.keyOf(id);
+            if (!wsMeta.has(wkey)) wsMeta.set(wkey, wsv.meta(wkey));
             return h(Tab, {
               key: id, id, api,
               index: i,
               gcolor: g ? colorOf(g.color) : undefined,
+              wsColor: multi && !isPinned ? undefined : wsMeta.get(wkey).color,
               title: overrides[id] || titleOf(summary, t),
               state, stateLabel: t(statusLabel[state]),
               selected: id === activeId,
@@ -2150,23 +2635,19 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             }, h(Icon.pin)),
             ...pinnedIds.map(tabEl)));
           }
-          const RANKG = { awaiting: 3, running: 2, unread: 1 };
-          const emitted = new Set();
-          for (const id of tabs) {
-            if (pinnedSet.has(id)) continue;
-            const gid = st.groupOf[id];
-            if (!gid) { tabNodes.push(tabEl(id)); continue; }
-            if (emitted.has(gid)) continue;
-            emitted.add(gid);
+          const RANKG = { awaiting: 4, error: 3, running: 2, unread: 1 };
+          const { bands, multi, wsv } = layoutBands(list, st);
+          const urgentOf = (ids) => { let u = null; for (const id of ids) { const s = states.get(id); if ((RANKG[s] || 0) > (RANKG[u] || 0)) u = s; } return u; };
+          // one manual group as it appears inside one container (a band, or the whole strip)
+          const groupNode = (gid, members) => {
             const g = groupById.get(gid);
-            const members = tabs.filter((x) => st.groupOf[x] === gid);
-            let urgent = null;
-            for (const m of members) { const s = states.get(m); if ((RANKG[s] || 0) > (RANKG[urgent] || 0)) urgent = s; }
+            if (!g) return null;
+            const urgent = urgentOf(members);
             const name = g.name;
             const label = name || t('groupUnnamed');
             const tip = `${label} · ${members.length} ${t('groupTabs')}\n${g.collapsed ? t('groupExpand') : t('groupCollapse')}  Alt+Shift+C`;
             const overChip = drag && drag.over === `g:${gid}`;
-            tabNodes.push(h('div', {
+            return h('div', {
               key: `g:${gid}`, className: 'dms-group', role: 'group', 'aria-label': label,
               'data-collapsed': g.collapsed || undefined, 'data-dragging': drag && drag.gid === gid ? true : undefined,
               'data-drop': overChip && drag.side === 'before' ? 'before' : overChip && drag.side === 'after' ? 'after' : undefined,
@@ -2186,9 +2667,12 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                 onClick: () => actions.groupToggle(gid),
                 onDoubleClick: (e) => { e.preventDefault(); api.current.startGroupRename(gid); },
                 onContextMenu: (e) => openMenuAt('group', gid, e.currentTarget, e),
+                onMouseEnter: (e) => api.current.hoverTip('group', gid, e.currentTarget),
+                onMouseLeave: () => api.current.leaveTip(),
                 onKeyDown: (e) => {
                   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); actions.groupToggle(gid); }
                   else if (e.key === 'F2') { e.preventDefault(); api.current.startGroupRename(gid); }
+                  else if (e.key === 'ArrowDown') { e.preventDefault(); api.current.hoverTip('group', gid, e.currentTarget); }
                   else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); openMenuAt('group', gid, e.currentTarget, null); }
                 },
                 onDragStart: (e) => api.current.chipDragStart(e, gid),
@@ -2199,7 +2683,54 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               name ? h('span', { className: 'dms-gname' }, name) : null,
               g.collapsed || !name ? h('span', { className: 'dms-gcount' }, String(members.length)) : null,
               g.collapsed && urgent ? h('span', { className: 'dms-gsig', 'data-state': urgent, 'aria-hidden': true }) : null),
-            ...(g.collapsed ? [] : members.map(tabEl))));
+            ...(g.collapsed ? [] : members.map(tabEl)));
+          };
+          // loose tabs and manual groups of one container, in tab order
+          const containerUnits = (ids) => {
+            const out = [];
+            const seen = new Set();
+            for (const id of ids) {
+              const gid = st.groupOf[id];
+              if (!gid) { out.push(tabEl(id)); continue; }
+              if (seen.has(gid)) continue;
+              seen.add(gid);
+              const node = groupNode(gid, ids.filter((x) => st.groupOf[x] === gid));
+              if (node) out.push(node);
+            }
+            return out;
+          };
+          if (multi) {
+            for (const band of bands) {
+              const meta = band.meta;
+              const urgent = urgentOf(band.all);
+              const overBand = drag && drag.over === `w:${band.key}`;
+              tabNodes.push(h('div', {
+                key: `w:${band.key}`, className: 'dms-band', role: 'group', 'aria-label': `${t('wsScope')} · ${meta.title}`,
+                'data-collapsed': band.collapsed || undefined, 'data-state': urgent || undefined,
+                'data-drop': overBand ? 'into' : undefined,
+                style: { '--dms-w': meta.color },
+              },
+              h('div', {
+                className: 'dms-wchip', role: 'button', tabIndex: 0, 'aria-expanded': !band.collapsed,
+                title: `${meta.title}${meta.path ? `\n${meta.path}` : ''}\n${band.all.length} ${t('groupTabs')} · ${band.collapsed ? t('groupExpand') : t('groupCollapse')}`,
+                onClick: () => actions.setWsCollapsed(band.key, !band.collapsed),
+                onContextMenu: (e) => openMenuAt('ws', band.key, e.currentTarget, e),
+                onMouseEnter: (e) => api.current.hoverTip('ws', band.key, e.currentTarget),
+                onMouseLeave: () => api.current.leaveTip(),
+                onKeyDown: (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); actions.setWsCollapsed(band.key, !band.collapsed); }
+                  else if (e.key === 'ArrowDown') { e.preventDefault(); api.current.hoverTip('ws', band.key, e.currentTarget); }
+                  else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); openMenuAt('ws', band.key, e.currentTarget, null); }
+                },
+              },
+              h('span', { className: 'dms-wdot', 'aria-hidden': true }),
+              h('span', { className: 'dms-gname' }, meta.title),
+              h('span', { className: 'dms-gcount' }, String(band.all.length)),
+              band.collapsed && urgent ? h('span', { className: 'dms-gsig', 'data-state': urgent, 'aria-hidden': true }) : null),
+              ...containerUnits(band.ids)));
+            }
+          } else if (bands.length) {
+            tabNodes.push(...containerUnits(bands[0].ids));
           }
 
           const placementItems = (close) => {
@@ -2248,6 +2779,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                 h(MenuItem, { key: 'p', label: isPinned ? t('unpin') : t('pin'), onSelect: () => actions.togglePin(id), close }),
                 h(MenuItem, { key: 'r', label: t('rename'), hint: 'F2', onSelect: () => startRename(id), close }),
                 h(MenuItem, { key: 'n', label: t('newTab'), hint: 'Alt+Shift+N', onSelect: () => actions.newSession(id), close }),
+                h(MenuItem, { key: 'f', label: t('fork'), hint: 'Fork', onSelect: () => actions.fork(id), close }),
                 h(Sep, { key: 'sg' }),
                 h(MenuItem, { key: 'gn', label: t('groupNew'), hint: 'Alt+Shift+G', disabled: isPinned, onSelect: () => actions.groupNew([id]), close }),
                 ...(isPinned ? [] : (() => {
@@ -2262,10 +2794,27 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                 h(Sep, { key: 's2' }),
                 h(MenuItem, { key: 'c', label: t('close'), hint: 'Alt+Shift+W', onSelect: () => actions.close([id]), close }),
                 h(MenuItem, { key: 'co', label: t('closeOthers'), disabled: !othersClosable, onSelect: () => actions.closeOthers(id), close }),
+                st.groupOf[id] ? h(MenuItem, { key: 'cgo', label: t('closeGroupOthers'), onSelect: () => actions.closeGroupOthers(id), close }) : null,
                 h(MenuItem, { key: 'cr', label: t('closeRight'), disabled: !rightClosable, onSelect: () => actions.closeRight(id), close }),
                 h(MenuItem, { key: 'ro', label: t('reopen'), hint: 'Alt+Shift+T', disabled: !st.closed.length, onSelect: () => actions.reopen(), close }),
                 h(Sep, { key: 's3' }),
                 ...placementItems(close),
+              ];
+            } else if (menu.kind === 'ws') {
+              const key = menu.id;
+              const band = bands.find((b) => b.key === key);
+              const meta = band ? band.meta : wsv.meta(key);
+              const collapsed = !!(band && band.collapsed);
+              items = [
+                h(Head, { key: 'wh' }, `${t('wsScope')} · ${meta.title}`),
+                h(MenuItem, { key: 'wn', label: t('wsNewSession'), hint: 'Alt+Shift+N', onSelect: () => actions.newSessionIn(key), close }),
+                h(MenuItem, { key: 'wc', label: collapsed ? t('groupExpand') : t('groupCollapse'), onSelect: () => actions.setWsCollapsed(key, !collapsed), close }),
+                h(Sep, { key: 's0' }),
+                h(Head, { key: 'ch' }, t('wsColor')),
+                h(Swatches, { key: 'sw', value: st.wsColor[key] || meta.colorId, zh, onPick: (c) => actions.wsSet(key, { color: c }), close }),
+                h(Sep, { key: 's1' }),
+                h(MenuItem, { key: 'wcl', label: t('wsCloseAll'), onSelect: () => actions.closeWs(key), close }),
+                h(MenuItem, { key: 'woff', label: t('wsHide'), onSelect: () => actions.setWsBands(false), close }),
               ];
             } else if (menu.kind === 'group') {
               const gid = menu.id;
@@ -2299,7 +2848,10 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               items = [
                 h(MenuItem, { key: 'n', label: t('newTab'), hint: 'Alt+Shift+N', onSelect: () => actions.newSession(), close }),
                 h(MenuItem, { key: 'ro', label: t('reopen'), hint: 'Alt+Shift+T', disabled: !st.closed.length, onSelect: () => actions.reopen(), close }),
+                h(MenuItem, { key: 'stk', label: t('stackTitle'), hint: 'Alt+Shift+T', disabled: !st.closed.length, onSelect: () => actions.openStack(), close }),
                 h(Sep, { key: 's' }),
+                h(MenuItem, { key: 'wb', role: 'menuitemradio', checked: st.wsBands !== false, label: t('wsHide'), onSelect: () => actions.setWsBands(st.wsBands === false), close }),
+                h(Sep, { key: 's2' }),
                 ...placementItems(close),
               ];
             }
@@ -2311,10 +2863,44 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           if (!tabs.length) return null;
           const otherPlacement = placement === 'titlebar' ? 'below' : 'titlebar';
           const rightbarDisabled = !rs || !rightbarMounted;
+          const attentionIds = [...states.entries()].filter(([, s]) => ATTENTION_RANK[s] > 0).map(([id]) => id);
           const isBackground = (target) => target === stripRef.current || (target.classList && (target.classList.contains('dms-tabs') || target.classList.contains('dms-scroll') || target.classList.contains('dms-tools')));
 
+          // hover preview of the chip under the pointer
+          let previewEl = null;
+          if (tip) {
+            const band = tip.kind === 'ws' ? bands.find((b) => b.key === tip.key) : null;
+            const g = tip.kind === 'group' ? groupById.get(tip.key) : null;
+            const ids = band ? band.all : bands.reduce((acc, b) => acc.concat(b.all.filter((id) => st.groupOf[id] === tip.key)), []);
+            if (band || g) {
+              previewEl = h(Preview, {
+                x: tip.x, y: tip.y, tr: t, list, states, ids,
+                title: band ? band.meta.title : (g.name || t('groupUnnamed')),
+                hint: t('previewHint'),
+                newLabel: band ? t('wsNewSession') : t('groupNewTab'),
+                onStay: () => api.current.keepTip(),
+                onLeave: () => api.current.leaveTip(),
+                onPick: (id) => { setTip(null); actions.activate(id); },
+                onNew: () => {
+                  setTip(null);
+                  if (band) actions.newSessionIn(tip.key); else actions.groupNewTab(tip.key);
+                },
+              });
+            }
+          }
+          const stackEl = stackOpen ? h(StackPanel, {
+            items: st.closed,
+            list,
+            t,
+            onRestore: (id, background) => { stackCell.set(false); actions.reopen(id, { background }); },
+            onForget: (id) => actions.forgetClosed(id),
+            onClear: () => actions.clearClosed(),
+            onClose: () => stackCell.set(false),
+          }) : null;
+
           return h('div', {
-            ref: stripRef, className: 'dms-strip', 'data-host': host, 'data-placement': placement, 'data-overflow': st.overflow === 'shrink' ? 'shrink' : 'scroll',
+            ref: stripRef, className: 'dms-strip', 'data-host': host, 'data-placement': placement,
+            'data-overflow': st.overflow === 'shrink' ? 'shrink' : 'scroll', 'data-bands': multi ? '' : undefined,
             style: host === 'leading' ? { '--dms-bar': `${barH}px` } : undefined,
             onContextMenu: (e) => { if (isBackground(e.target)) openMenuAt('strip', null, e.currentTarget, e); },
             onDoubleClick: (e) => { if (e.target.classList && (e.target.classList.contains('dms-tabs') || e.target.classList.contains('dms-scroll'))) actions.newSession(); },
@@ -2332,7 +2918,14 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             tabs.length ? tabNodes : h('span', { className: 'dms-empty' }, t('noTabs')))),
           h('div', { className: 'dms-tools' },
             h('button', { type: 'button', className: 'dms-btn', 'aria-label': t('newTab'), title: `${t('newTab')}  Alt+Shift+N`, onClick: () => actions.newSession(), onContextMenu: (e) => openMenuAt('strip', null, e.currentTarget, e) }, h(Icon.plus)),
-            h('button', { type: 'button', className: 'dms-btn', 'aria-label': t('recent'), 'aria-haspopup': 'menu', 'aria-expanded': !!(menu && menu.kind === 'history'), title: `${t('recent')}  Alt+Shift+T`, onClick: (e) => (menu && menu.kind === 'history' ? closeMenu() : openMenuAt('history', null, e.currentTarget, null)) }, h(Icon.history))),
+            h('button', {
+              type: 'button', className: 'dms-btn', 'aria-label': t('stackTitle'), 'aria-haspopup': 'dialog', 'aria-expanded': stackOpen,
+              title: `${t('stackTitle')}  Alt+Shift+T`, onClick: () => (stackOpen ? stackCell.set(false) : stackCell.set(true)),
+            }, h(Icon.history)),
+            attentionIds.length ? h('button', {
+              type: 'button', className: 'dms-attn', 'aria-label': t('attnJump'), title: `${attentionIds.length} ${t('attnMany')}  Alt+Shift+J`,
+              onClick: () => actions.attention(1),
+            }, h(Icon.bell), h('span', null, String(attentionIds.length))) : null),
           h('div', { className: 'dms-tools', 'data-end': '' },
             // shown only where a title bar exists: in the browser the bar can
             // only sit under the conversation header, so the switch has nothing
@@ -2352,6 +2945,9 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               'aria-label': t('bottom'), title: bottomPresent || st.bottomHidden ? t('bottom') : t('bottomNone'), onClick: actions.toggleBottom,
             }, h(Icon.bottom))),
           host === 'overlay' || host === 'leading' ? h(HeightGrip, { host }) : null,
+          h(UndoPill, { batch: undoBatch, tr: t, onUndo: () => actions.undoClose(), onDismiss: () => undoCell.set(null) }),
+          previewEl,
+          stackEl,
           menuEl);
         }
 
