@@ -12,6 +12,13 @@
 
 <sub>素材是在浅色主题下、用一个只装了 dsh-hanmo 与本插件的临时 profile 录制的（1 倍视角、标签栏另附放大特写），会话均为演示用。[高清 MP4](docs/demo.mp4)</sub>
 
+<details>
+<summary>深色主题下的同一视图</summary>
+
+![同一视图在深色主题下：工作区胶囊、状态点、右侧工具区都跟随主题换色](docs/screenshot-dark.png)
+
+</details>
+
 > 截图中的界面外观来自同作者的 [翰墨 Hanmo](https://github.com/xiaonerner0821/dsh-hanmo)：磨砂玻璃输入框、新会话按钮彗星动效、8 套配色主题（含 One Dark Pro、Dracula、GitHub 等），以及字体和透明度调节，可以和本插件同时安装（`github:xiaonerner0821/dsh-hanmo#main`）。
 
 ## 安装
