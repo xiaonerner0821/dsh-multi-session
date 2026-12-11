@@ -49,7 +49,9 @@ const rows = [
   const pill = p.node('dms-attn');
   check('4 pill shows the count', p.textOf(pill), '1');
   p.clickNode(pill);
-  check('4 jumps to the waiting tab', p.node('dms-attn') !== undefined && p.state().current, 'a2');
+  check('4 jumps to the waiting tab', p.state().current, 'a2');
+  // once you are looking at the tab it named, the pill has nothing left to point at
+  check('4 pill goes quiet after the jump', p.node('dms-attn'), undefined);
 }
 
 // 5. A failed run reads as its own state.

@@ -432,15 +432,21 @@ window.__ModuleLoader__.load({
   right:calc(100vw - env(titlebar-area-x,0px) - env(titlebar-area-width,calc(100vw - 144px)) + 10px);
   pointer-events:none;-webkit-app-region:drag;z-index:5}
 .dms-strip[data-host=overlay] > *{pointer-events:auto;-webkit-app-region:no-drag}
-.dms-strip[data-host=leading]{--dms-h:clamp(22px,calc(var(--dms-bar,38px) - 10px),34px);width:auto;margin:8px -28px 0 -20px;padding:0 20px 0 14px;height:var(--dms-bar,38px);border-top:.5px solid var(--dsw-alias-border-l3,transparent);position:relative}
+.dms-strip[data-host=leading]{--dms-h:clamp(22px,calc(var(--dms-bar,38px) - 10px),34px);width:auto;margin:8px -28px 0 -20px;padding:0 20px 0 14px;height:var(--dms-bar,38px);position:relative;
+  background:color-mix(in srgb,var(--dsw-alias-label-primary,#1b1e23) 4.5%,var(--dsw-alias-bg-base,#fff));
+  box-shadow:inset 0 -1px 0 var(--dsw-alias-border-l2,rgba(127,127,127,.22))}
 .dms-scroll{position:relative;flex:0 1 auto;min-width:0;height:100%;display:flex;align-items:center;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
 .dms-scroll::-webkit-scrollbar{display:none}
 .dms-scroll[data-fade~=l]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 22px);mask-image:linear-gradient(90deg,transparent,#000 22px)}
 .dms-scroll[data-fade~=r]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
 .dms-scroll[data-fade~=l][data-fade~=r]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent)}
-.dms-tabs{position:relative;display:flex;align-items:center;gap:2px;height:100%;padding:0 2px}
-.dms-tab{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:7px;height:var(--dms-h);min-width:104px;max-width:236px;padding:0 6px 0 8px;border-radius:var(--dms-r);cursor:default;color:var(--dsw-alias-label-secondary);outline:none;
+.dms-tabs{position:relative;display:flex;align-items:stretch;gap:0;height:100%;padding:0 2px 0 4px}
+/* browser silhouette: rounded shoulders, flush to the bar's bottom edge, so the selected tab
+   pours into the pane below and cuts the hairline the bar draws along its foot */
+.dms-tab{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:7px;align-self:stretch;min-width:104px;max-width:236px;padding:0 7px 0 11px;border-radius:8px 8px 0 0;cursor:default;color:var(--dsw-alias-label-secondary);outline:none;
   transition:background-color .14s ease,color .14s ease,box-shadow .14s ease,opacity .14s ease}
+/* the seam between two idle tabs */
+.dms-tab + .dms-tab::before{content:"";position:absolute;left:0;top:26%;bottom:26%;width:1px;background:var(--dsw-alias-border-l3,rgba(127,127,127,.18));transition:opacity .12s ease;pointer-events:none}
 /* shrink mode: every tab starts from the same width and gives up space equally; scrolling is only a last resort */
 .dms-strip[data-overflow=shrink] .dms-tabs{min-width:0;flex:1 1 auto}
 .dms-strip[data-overflow=shrink] .dms-tab{flex:0 1 208px;min-width:34px;container:dms-tab/inline-size}
@@ -448,7 +454,13 @@ window.__ModuleLoader__.load({
 @container dms-tab (max-width:64px){.dms-label{display:none}.dms-unpin{display:none}.dms-sig{margin-left:auto}.dms-x{margin-right:auto}}
 @container dms-tab (max-width:48px){.dms-x{display:none}}
 .dms-tab:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}
-.dms-tab[aria-selected=true]{background:var(--dsw-alias-bg-layer-1,var(--dsw-alias-bg-base));color:var(--dsw-alias-label-primary);box-shadow:0 0 0 .5px var(--dsw-alias-border-l2,rgba(127,127,127,.28)),0 1px 2px color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent)}
+.dms-tab:hover::before,.dms-tab:hover + .dms-tab::before{opacity:0}
+.dms-tab[aria-selected=true]{background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);
+  box-shadow:0 0 0 .5px var(--dsw-alias-border-l2,rgba(127,127,127,.28)),inset 0 1px 0 color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent)}
+.dms-tab[aria-selected=true]::before,.dms-tab[aria-selected=true] + .dms-tab::before{opacity:0}
+/* the selected tab carries its Workspace's colour along its top edge, so a tab always says where it lives */
+.dms-tab[aria-selected=true]::after{content:"";position:absolute;left:10px;right:10px;top:0;height:2px;border-radius:0 0 2px 2px;background:var(--dms-w,var(--dms-accent));pointer-events:none}
+.dms-strip[data-host=leading] .dms-tab[aria-selected=true]::after{top:0}
 .dms-tab:focus-visible{box-shadow:0 0 0 1.5px var(--dms-accent)}
 .dms-tab[data-cold=true] .dms-label{opacity:.72}
 .dms-tab[data-state=awaiting]:not([aria-selected=true]) .dms-label{color:var(--dsw-alias-state-warn-label,var(--dms-warn))}
@@ -497,25 +509,39 @@ window.__ModuleLoader__.load({
 .dms-tabs[data-drop-end]::after{content:"";flex:none;width:2px;height:calc(var(--dms-h) - 8px);margin-left:4px;border-radius:1px;background:var(--dms-accent)}
 .dms-strip[data-overflow=shrink] .dms-group{flex:0 1 auto;min-width:0}
 .dms-mi-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--dot);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.18)}
-/* ---- workspace bands. One Workspace = one rail: a slim colour capsule names it,
- * a hairline in the same colour runs under its tabs, and a 2px bar marks the
- * Workspace of every tab that sits outside a band (the pinned group). Quiet by
- * design: the rail carries the grouping, the tabs keep the attention. */
-.dms-band{position:relative;flex:none;display:flex;align-items:center;gap:2px;height:100%;padding:0 5px 0 3px;margin:0 1px;border-radius:var(--dms-r)}
-.dms-band + .dms-band{box-shadow:inset 1px 0 0 var(--dsw-alias-border-l3,rgba(127,127,127,.18))}
-.dms-band::after{content:"";position:absolute;left:6px;right:6px;bottom:calc((100% - var(--dms-h)) / 2 - 3px);height:2px;border-radius:2px;background:var(--dms-w);opacity:.42;pointer-events:none;transition:opacity .16s ease}
-.dms-band[data-collapsed]::after{opacity:.24}
-.dms-band[data-drop=into]{background:color-mix(in srgb,var(--dms-w) 11%,transparent)}
-.dms-wchip{flex:none;display:inline-flex;align-items:center;gap:6px;height:calc(var(--dms-h) - 8px);max-width:158px;padding:0 8px;border-radius:999px;cursor:pointer;outline:none;
-  background:color-mix(in srgb,var(--dms-w) 13%,transparent);color:var(--dsw-alias-label-secondary);
-  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--dms-w) 32%,transparent);
-  font-size:11.5px;font-weight:600;letter-spacing:.01em;transition:background-color .14s ease,color .14s ease,transform .14s cubic-bezier(.3,.7,.2,1)}
-.dms-wchip:hover{background:color-mix(in srgb,var(--dms-w) 21%,transparent);color:var(--dsw-alias-label-primary)}
-.dms-wchip:active{transform:scale(.97)}
+/* ---- workspace bands. A Workspace reads as a *folder spine*, never as a tab: a colour rule
+ * down its left edge and a whisper of its hue behind the tabs it owns. Collapsed, it becomes a
+ * short outlined stub (colour, name, count, chevron) that cannot be mistaken for a tab either. */
+.dms-band{position:relative;flex:none;display:flex;align-items:stretch;padding:0 0 0 11px;border-radius:9px 9px 0 0;
+  background:color-mix(in srgb,var(--dms-w) 8%,transparent);transition:background-color .16s ease}
+.dms-band::before{content:"";position:absolute;left:2px;top:0;bottom:0;width:3px;border-radius:2px;background:var(--dms-w);opacity:.78;pointer-events:none;transition:opacity .16s ease}
+.dms-band:hover::before,.dms-band[data-has-active]::before{opacity:1}
+.dms-band[data-has-active]{background:color-mix(in srgb,var(--dms-w) 14%,transparent)}
+.dms-band + .dms-band{margin-left:6px}
+.dms-band + .dms-band::after{content:"";position:absolute;left:-4px;top:9px;bottom:9px;width:1px;background:var(--dsw-alias-border-l3,rgba(127,127,127,.18));pointer-events:none}
+.dms-band[data-drop=into]{background:color-mix(in srgb,var(--dms-w) 22%,transparent)}
+.dms-wchip{position:relative;flex:none;display:inline-flex;align-items:center;align-self:center;gap:6px;max-width:8.2em;height:calc(var(--dms-h) - 12px);padding:0 6px 0 5px;
+  border:0;border-radius:5px;background:transparent;color:color-mix(in srgb,var(--dms-w) 42%,var(--dsw-alias-label-secondary));
+  font:650 11px/1 inherit;letter-spacing:.01em;cursor:pointer;outline:none;transition:background-color .14s ease,color .14s ease}
+.dms-wchip:hover{background:color-mix(in srgb,var(--dms-w) 16%,transparent);color:var(--dsw-alias-label-primary)}
 .dms-wchip:focus-visible{box-shadow:0 0 0 1.5px var(--dms-w)}
-.dms-band:hover::after{opacity:.62}
-.dms-wdot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--dms-w);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.16)}
-.dms-band .dms-gcount{color:var(--dsw-alias-label-caption)}
+.dms-wdot{flex:none;width:5px;height:5px;border-radius:50%;background:var(--dms-w);opacity:.75}
+.dms-wchev{flex:none;width:0;height:0;border-left:4px solid currentColor;border-top:3.5px solid transparent;border-bottom:3.5px solid transparent;opacity:.5}
+/* collapsed: a stub, not a tab — flat fill, its own outline, the state inline */
+.dms-band[data-collapsed]{background:transparent;padding-left:3px}
+.dms-band[data-collapsed]::before{top:50%;bottom:auto;height:12px;left:4px;transform:translateY(-50%)}
+.dms-band[data-collapsed]::after{display:none}
+.dms-band[data-collapsed] .dms-wchip{height:calc(var(--dms-h) - 15px);padding:0 8px 0 9px;border-radius:999px;
+  background:color-mix(in srgb,var(--dms-w) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dms-w) 32%,transparent);
+  color:color-mix(in srgb,var(--dms-w) 52%,var(--dsw-alias-label-primary))}
+.dms-band[data-collapsed] .dms-wdot{display:none}
+
+.dms-band[data-collapsed] .dms-gname{max-width:6.4em}
+.dms-band .dms-gcount{color:var(--dsw-alias-label-caption);opacity:.9}
+.dms-band[data-has-active] .dms-gcount,.dms-band[data-collapsed] .dms-gcount{color:color-mix(in srgb,var(--dms-w) 60%,var(--dsw-alias-label-caption));opacity:1}
+/* inside a band the "needs you" signal sits in the flow — never as a white dot in a corner */
+.dms-band .dms-gsig{position:static;width:6px;height:6px;margin-left:1px;box-shadow:none}
+.dms-band .dms-gsig[data-state=running]{background:color-mix(in srgb,var(--dms-w) 70%,var(--dsw-alias-label-primary));box-shadow:none}
 .dms-wsbar{flex:none;width:2px;height:calc(var(--dms-h) - 15px);border-radius:2px;background:var(--dms-w);opacity:.4;transition:opacity .14s ease}
 .dms-tab[aria-selected=true] .dms-wsbar{opacity:.9}
 /* needs you: one quiet pill for the whole bar, the count in tabular type */
@@ -592,9 +618,12 @@ window.__ModuleLoader__.load({
 .dms-key{flex:0 0 auto;order:0;position:relative;z-index:1;min-width:13px;height:14px;padding:0 3px;display:grid;place-items:center;border-radius:3px;font:600 9.5px/1 var(--dms-mono);font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--dsw-alias-label-primary) 14%,transparent);opacity:0;transition:opacity .14s ease}
 .dms-strip:hover .dms-key,.dms-strip:has(.dms-tab:focus-visible) .dms-key{opacity:.7}
 .dms-strip:hover .dms-tab:hover .dms-key,.dms-strip:hover .dms-tab[aria-selected=true] .dms-key,.dms-tab:focus-visible .dms-key{opacity:1}
-.dms-line{position:absolute;left:10px;right:10px;bottom:-1px;height:2px;border-radius:2px 2px 0 0;background:var(--dms-accent);pointer-events:none;transform-origin:center;animation:dms-line-in .22s cubic-bezier(.3,.7,.2,1)}
-.dms-strip[data-host=leading] .dms-line{bottom:calc((var(--dms-h) - var(--dms-bar,38px)) / 2)}
-@keyframes dms-line-in{from{transform:scaleX(.3);opacity:0}}
+.dms-line{display:none}
+/* Web placement: the tab bar takes the row right under the title, above the host's
+   对话 / 轨迹 row, so tabs live at the top of the pane the way a browser puts them.
+   Both rules are conditional on our own strip, so a host without the slot is untouched. */
+header:has(> div > div > .dms-strip[data-host=leading]){grid-template-rows:30px calc(var(--dms-bar,38px) + 8px) !important;padding-bottom:0 !important}
+header:has(> div > div > .dms-strip[data-host=leading]) > *:has(.dms-strip){grid-row:2 !important}
 /* status signal: three slots that each state arranges differently, so the shape alone tells the state */
 .dms-sig{position:relative;flex:none;width:12px;height:12px;display:flex;align-items:center;justify-content:center;gap:1.5px}
 .dms-sig > i{display:block;flex:none;font-style:normal}
@@ -701,9 +730,10 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         // so a session read in one page, or waiting for an answer in another, would otherwise disagree here.
         const readShared = createCell(readReadMap());
         const pendingShared = createCell(readPendingMap());
-        // Shared, non-reactive view facts: the states the bar rendered last (attention routing reads them), plus
-        // two small cells for the undo pill and the closed-tab stack.
-        const stateFacts = { map: new Map() };
+        // Shared, non-reactive view facts: the states the bar rendered last (attention routing reads them), the
+        // states the user has already looked at (so the bell can go quiet), plus two small cells for the undo
+        // pill and the closed-tab stack.
+        const stateFacts = { map: new Map(), seen: new Map() };
         const errors = createCell(new Map()); // id -> time its last run failed, cleared when its tab is opened
         const undoCell = createCell(null);    // { ids, at } — the batch the pill can bring back
         const stackCell = createCell(false);  // the closed-tab stack is open
@@ -1005,6 +1035,20 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             // a collapsed band keeps the tab you are looking at, so the current session is never hidden
             if (band.collapsed) band.ids = band.ids.filter((id) => id === cur);
           }
+          // Two Workspaces can share a folder name (two clones of the same repo). Their colours are hashed
+          // from the Workspace id, so they can collide: walk the bands in order and step a collision onto
+          // the first free slot. Only the default moves — a colour the user picked is never overridden.
+          const usedColors = new Set();
+          for (const band of bands) {
+            const own = s.wsColor && s.wsColor[band.key];
+            if (own) { usedColors.add(band.meta.colorId); continue; }
+            let pick = band.meta.colorId;
+            if (usedColors.has(pick)) {
+              const free = WS_COLORS.find((c) => !usedColors.has(c));
+              if (free) { pick = free; band.meta = { ...band.meta, colorId: free, color: colorOf(free) }; }
+            }
+            usedColors.add(pick);
+          }
           return { bands, multi, wsv };
         };
         // tabs on screen, in the order the strip draws them
@@ -1052,7 +1096,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         const wsHash = (s) => { let n = 2166136261; for (let i = 0; i < s.length; i++) { n ^= s.charCodeAt(i); n = Math.imul(n, 16777619) >>> 0; } return n; };
         // Workspace colours stay out of the semantic end of the palette: amber means "waiting for you"
         // and red means "failed", so a band never borrows their hue. A user can still pick any colour.
-        const WS_COLORS = ['blue', 'teal', 'violet', 'green', 'slate'];
+        // Six slots, so two Workspaces that share a folder name still end up visibly different.
+        const WS_COLORS = ['blue', 'teal', 'violet', 'green', 'rose', 'slate'];
         // One place decides how a Session is attributed to a Workspace and how that Workspace is drawn:
         // the Workspace catalog first, the Session's own cwd second, a neutral bucket last.
         const wsView = (list, st) => {
@@ -1128,6 +1173,10 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               const panel = ctx.layout.panelInfo && ctx.layout.panelInfo.getSnapshot();
               if (panel && panel.activePanelId !== null) ctx.layout.selectPanel(null);
             } catch (_) { /* layout optional */ }
+            // looking at a tab is answering its call for attention: remember what it was, so the bell stops
+            // counting this exact state (a later change to its state counts again)
+            const called = stateFacts.map.get(id);
+            if (called && ATTENTION_RANK[called] > 0) stateFacts.seen.set(id, called);
             // opening a tab acknowledges its failure, and unfolds the band it lives in
             const bad = errors.get();
             if (bad.has(id)) { const m = new Map(bad); m.delete(id); errors.set(m); }
@@ -1429,7 +1478,10 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             const list = listSnap();
             const st = store.get();
             const order = shownTabs(list, st);
-            const pool = order.filter((id) => ATTENTION_RANK[stateFacts.map.get(id)] > 0);
+            const pool = order.filter((id) => {
+              const s = stateFacts.map.get(id);
+              return ATTENTION_RANK[s] > 0 && stateFacts.seen.get(id) !== s;
+            });
             if (!pool.length) return false;
             const cur = actions.current();
             const i = pool.indexOf(cur);
@@ -2277,6 +2329,11 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           }
           // attention routing and the toolbar count read the states this render produced
           stateFacts.map = states;
+          // a state the user has now seen is no longer a call for attention; a state that *changed* is
+          for (const [id, acked] of stateFacts.seen) {
+            const now = states.get(id);
+            if (now === undefined || now !== acked) stateFacts.seen.delete(id);
+          }
           const curGroup = activeId && st.groupOf[activeId] ? groupById.get(st.groupOf[activeId]) : null;
           useEffect(() => { if (curGroup && curGroup.collapsed) actions.groupSet(curGroup.id, { collapsed: false }); }, [curGroup && curGroup.id, curGroup && curGroup.collapsed]);
           const readShowKey = useRef(null);
@@ -2710,6 +2767,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               tabNodes.push(h('div', {
                 key: `w:${band.key}`, className: 'dms-band', role: 'group', 'aria-label': `${t('wsScope')} · ${meta.title}`,
                 'data-collapsed': band.collapsed || undefined, 'data-state': urgent || undefined,
+                'data-has-active': band.ids.indexOf(activeId) >= 0 || undefined,
                 'data-drop': overBand ? 'into' : undefined,
                 style: { '--dms-w': meta.color },
               },
@@ -2729,7 +2787,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               h('span', { className: 'dms-wdot', 'aria-hidden': true }),
               h('span', { className: 'dms-gname' }, meta.title),
               h('span', { className: 'dms-gcount' }, String(band.all.length)),
-              band.collapsed && urgent ? h('span', { className: 'dms-gsig', 'data-state': urgent, 'aria-hidden': true }) : null),
+              band.collapsed && urgent ? h('span', { className: 'dms-gsig', 'data-state': urgent, 'aria-hidden': true }) : null,
+              band.collapsed ? h('span', { className: 'dms-wchev', 'aria-hidden': true }) : null),
               ...containerUnits(band.ids)));
             }
           } else if (bands.length) {
@@ -2866,7 +2925,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           if (!tabs.length) return null;
           const otherPlacement = placement === 'titlebar' ? 'below' : 'titlebar';
           const rightbarDisabled = !rs || !rightbarMounted;
-          const attentionIds = [...states.entries()].filter(([, s]) => ATTENTION_RANK[s] > 0).map(([id]) => id);
+          const attentionIds = [...states.entries()].filter(([id, s]) => ATTENTION_RANK[s] > 0 && stateFacts.seen.get(id) !== s).map(([id]) => id);
           const isBackground = (target) => target === stripRef.current || (target.classList && (target.classList.contains('dms-tabs') || target.classList.contains('dms-scroll') || target.classList.contains('dms-tools')));
 
           // hover preview of the chip under the pointer
