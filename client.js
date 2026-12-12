@@ -425,7 +425,7 @@ window.__ModuleLoader__.load({
     // ------------------------------------------------------------------ styles
     const CSS = `
 .dms-strip,.dms-menu{--dms-accent:var(--dsw-alias-brand-primary,#3a6df0);--dms-warn:var(--dsw-alias-state-warn-primary,#e5a00d);--dms-error:var(--dsw-alias-state-error-primary,#d94a4a);--dms-idle:var(--dsw-alias-label-caption,#8a8f99);--dms-mono:ui-monospace,"Cascadia Mono","JetBrains Mono",SFMono-Regular,Consolas,monospace;--dms-r:6px}
-.dms-strip{--dms-h:28px;position:relative;display:flex;align-items:center;gap:2px;min-width:0;box-sizing:border-box;font-size:12.5px;line-height:1;color:var(--dsw-alias-label-secondary);-webkit-app-region:no-drag;user-select:none}
+.dms-strip{--dms-h:28px;position:relative;display:flex;align-items:flex-end;gap:2px;min-width:0;box-sizing:border-box;font-size:12.5px;line-height:1;color:var(--dsw-alias-label-secondary);-webkit-app-region:no-drag;user-select:none}
 .dms-strip *{box-sizing:border-box}
 .dms-strip[data-host=overlay]{--dms-h:clamp(20px,calc(var(--dsh-windows-titlebar-height,40px) - 10px),28px);position:fixed;top:0;height:var(--dsh-windows-titlebar-height,40px);
   left:max(var(--dms-menu-end,180px),calc(var(--dsh-windows-sidebar-width,0px) + 12px));
@@ -433,39 +433,37 @@ window.__ModuleLoader__.load({
   pointer-events:none;-webkit-app-region:drag;z-index:5}
 .dms-strip[data-host=overlay] > *{pointer-events:auto;-webkit-app-region:no-drag}
 .dms-strip[data-host=leading]{--dms-h:clamp(22px,calc(var(--dms-bar,38px) - 10px),34px);width:auto;margin:8px -28px 0 -20px;padding:0 20px 0 14px;height:var(--dms-bar,38px);position:relative;
-  background:color-mix(in srgb,var(--dsw-alias-label-primary,#1b1e23) 4.5%,var(--dsw-alias-bg-base,#fff));
+  background:var(--dsw-alias-bg-base,#fff);padding-bottom:1px;box-sizing:border-box;
   box-shadow:inset 0 -1px 0 var(--dsw-alias-border-l2,rgba(127,127,127,.22))}
-.dms-scroll{position:relative;flex:0 1 auto;min-width:0;height:100%;display:flex;align-items:center;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+.dms-scroll{position:relative;flex:0 1 auto;min-width:0;height:100%;display:flex;align-items:flex-end;padding:4px 0 2px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
 .dms-scroll::-webkit-scrollbar{display:none}
 .dms-scroll[data-fade~=l]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 22px);mask-image:linear-gradient(90deg,transparent,#000 22px)}
 .dms-scroll[data-fade~=r]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
 .dms-scroll[data-fade~=l][data-fade~=r]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent)}
-.dms-tabs{position:relative;display:flex;align-items:stretch;gap:0;height:100%;padding:0 2px 0 4px}
-/* browser silhouette: rounded shoulders, flush to the bar's bottom edge, so the selected tab
-   pours into the pane below and cuts the hairline the bar draws along its foot */
-.dms-tab{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:7px;align-self:stretch;min-width:104px;max-width:236px;padding:0 7px 0 11px;border-radius:8px 8px 0 0;cursor:default;color:var(--dsw-alias-label-secondary);outline:none;
-  transition:background-color .14s ease,color .14s ease,box-shadow .14s ease,opacity .14s ease}
-/* the seam between two idle tabs */
-.dms-tab + .dms-tab::before{content:"";position:absolute;left:0;top:26%;bottom:26%;width:1px;background:var(--dsw-alias-border-l3,rgba(127,127,127,.18));transition:opacity .12s ease;pointer-events:none}
+.dms-tabs{position:relative;display:flex;align-items:flex-end;gap:0;height:100%;padding:0 2px 0 4px}
+/* page tab: rounded shoulders, a 1px outline, sitting on the folder's rail — the selected one grows
+   into the pane below and covers the rail, the way a browser tab does */
+.dms-tab{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:7px;height:calc(100% - 8px);line-height:1.12;min-width:108px;max-width:236px;padding:0 7px 0 11px;
+  border-radius:8px 8px 0 0;border:1px solid color-mix(in srgb,var(--dms-w,var(--dms-accent)) 22%,var(--dsw-alias-border-l2,rgba(127,127,127,.28)));border-bottom:0;
+  background:color-mix(in srgb,var(--dsw-alias-bg-base,#fff) 62%,transparent);cursor:default;color:var(--dsw-alias-label-secondary);outline:none;
+  transition:background-color .14s ease,color .14s ease,border-color .14s ease,opacity .14s ease}
+.dms-tab + .dms-tab{margin-left:-1px}
 /* shrink mode: every tab starts from the same width and gives up space equally; scrolling is only a last resort */
 .dms-strip[data-overflow=shrink] .dms-tabs{min-width:0;flex:1 1 auto}
 .dms-strip[data-overflow=shrink] .dms-tab{flex:0 1 208px;min-width:34px;container:dms-tab/inline-size}
 @container dms-tab (max-width:96px){.dms-key{display:none}}
 @container dms-tab (max-width:64px){.dms-label{display:none}.dms-unpin{display:none}.dms-sig{margin-left:auto}.dms-x{margin-right:auto}}
 @container dms-tab (max-width:48px){.dms-x{display:none}}
-.dms-tab:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}
-.dms-tab:hover::before,.dms-tab:hover + .dms-tab::before{opacity:0}
-.dms-tab[aria-selected=true]{background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);
-  box-shadow:0 0 0 .5px var(--dsw-alias-border-l2,rgba(127,127,127,.28)),inset 0 1px 0 color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent)}
-.dms-tab[aria-selected=true]::before,.dms-tab[aria-selected=true] + .dms-tab::before{opacity:0}
-/* the selected tab carries its Workspace's colour along its top edge, so a tab always says where it lives */
-.dms-tab[aria-selected=true]::after{content:"";position:absolute;left:10px;right:10px;top:0;height:2px;border-radius:0 0 2px 2px;background:var(--dms-w,var(--dms-accent));pointer-events:none}
-.dms-strip[data-host=leading] .dms-tab[aria-selected=true]::after{top:0}
+.dms-tab:hover{background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary);border-color:color-mix(in srgb,var(--dms-w,var(--dms-accent)) 45%,var(--dsw-alias-border-l2,rgba(127,127,127,.28)))}
+.dms-tab[aria-selected=true]{z-index:2;height:calc(100% - 3px);margin-bottom:-2px;padding-bottom:2px;background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary);
+  border-color:color-mix(in srgb,var(--dms-w,var(--dms-accent)) 55%,var(--dsw-alias-border-l2,rgba(127,127,127,.28)));border-bottom:0;
+  box-shadow:0 1px 0 0 var(--dsw-alias-bg-base,#fff)}
+.dms-tab[aria-selected=true]::after{content:none}
 .dms-tab:focus-visible{box-shadow:0 0 0 1.5px var(--dms-accent)}
 .dms-tab[data-cold=true] .dms-label{opacity:.72}
 .dms-tab[data-state=awaiting]:not([aria-selected=true]) .dms-label{color:var(--dsw-alias-state-warn-label,var(--dms-warn))}
 .dms-tab[data-dragging=true]{opacity:.38}
-.dms-tab[data-drop=before]::before,.dms-tab[data-drop=after]::after{content:"";position:absolute;top:4px;bottom:4px;width:2px;border-radius:1px;background:var(--dms-accent)}
+.dms-tab[data-drop=before]::before,.dms-tab[data-drop=after]::after{content:"";position:absolute;top:4px;bottom:4px;width:2px;border-radius:1px;background:var(--dms-accent);z-index:3}
 .dms-tab[data-drop=before]::before{left:-2px}.dms-tab[data-drop=after]::after{right:-2px}
 .dms-divider{flex:none;width:1px;height:calc(var(--dms-h) - 12px);margin:0 4px;background:var(--dsw-alias-border-l2,rgba(127,127,127,.3))}
 /* ---- groups: a coloured pill leads its tabs, a hairline of the same colour
@@ -509,39 +507,35 @@ window.__ModuleLoader__.load({
 .dms-tabs[data-drop-end]::after{content:"";flex:none;width:2px;height:calc(var(--dms-h) - 8px);margin-left:4px;border-radius:1px;background:var(--dms-accent)}
 .dms-strip[data-overflow=shrink] .dms-group{flex:0 1 auto;min-width:0}
 .dms-mi-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--dot);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.18)}
-/* ---- workspace bands. A Workspace reads as a *folder spine*, never as a tab: a colour rule
- * down its left edge and a whisper of its hue behind the tabs it owns. Collapsed, it becomes a
- * short outlined stub (colour, name, count, chevron) that cannot be mistaken for a tab either. */
-.dms-band{position:relative;flex:none;display:flex;align-items:stretch;padding:0 0 0 11px;border-radius:9px 9px 0 0;
-  background:color-mix(in srgb,var(--dms-w) 8%,transparent);transition:background-color .16s ease}
-.dms-band::before{content:"";position:absolute;left:2px;top:0;bottom:0;width:3px;border-radius:2px;background:var(--dms-w);opacity:.78;pointer-events:none;transition:opacity .16s ease}
-.dms-band:hover::before,.dms-band[data-has-active]::before{opacity:1}
-.dms-band[data-has-active]{background:color-mix(in srgb,var(--dms-w) 14%,transparent)}
-.dms-band + .dms-band{margin-left:6px}
-.dms-band + .dms-band::after{content:"";position:absolute;left:-4px;top:9px;bottom:9px;width:1px;background:var(--dsw-alias-border-l3,rgba(127,127,127,.18));pointer-events:none}
-.dms-band[data-drop=into]{background:color-mix(in srgb,var(--dms-w) 22%,transparent)}
-.dms-wchip{position:relative;flex:none;display:inline-flex;align-items:center;align-self:center;gap:6px;max-width:8.2em;height:calc(var(--dms-h) - 12px);padding:0 6px 0 5px;
-  border:0;border-radius:5px;background:transparent;color:color-mix(in srgb,var(--dms-w) 42%,var(--dsw-alias-label-secondary));
-  font:650 11px/1 inherit;letter-spacing:.01em;cursor:pointer;outline:none;transition:background-color .14s ease,color .14s ease}
-.dms-wchip:hover{background:color-mix(in srgb,var(--dms-w) 16%,transparent);color:var(--dsw-alias-label-primary)}
-.dms-wchip:focus-visible{box-shadow:0 0 0 1.5px var(--dms-w)}
-.dms-wdot{flex:none;width:5px;height:5px;border-radius:50%;background:var(--dms-w);opacity:.75}
-.dms-wchev{flex:none;width:0;height:0;border-left:4px solid currentColor;border-top:3.5px solid transparent;border-bottom:3.5px solid transparent;opacity:.5}
-/* collapsed: a stub, not a tab — flat fill, its own outline, the state inline */
-.dms-band[data-collapsed]{background:transparent;padding-left:3px}
-.dms-band[data-collapsed]::before{top:50%;bottom:auto;height:12px;left:4px;transform:translateY(-50%)}
-.dms-band[data-collapsed]::after{display:none}
-.dms-band[data-collapsed] .dms-wchip{height:calc(var(--dms-h) - 15px);padding:0 8px 0 9px;border-radius:999px;
-  background:color-mix(in srgb,var(--dms-w) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dms-w) 32%,transparent);
-  color:color-mix(in srgb,var(--dms-w) 52%,var(--dsw-alias-label-primary))}
-.dms-band[data-collapsed] .dms-wdot{display:none}
-
-.dms-band[data-collapsed] .dms-gname{max-width:6.4em}
-.dms-band .dms-gcount{color:var(--dsw-alias-label-caption);opacity:.9}
-.dms-band[data-has-active] .dms-gcount,.dms-band[data-collapsed] .dms-gcount{color:color-mix(in srgb,var(--dms-w) 60%,var(--dsw-alias-label-caption));opacity:1}
-/* inside a band the "needs you" signal sits in the flow — never as a white dot in a corner */
-.dms-band .dms-gsig{position:static;width:6px;height:6px;margin-left:1px;box-shadow:none}
-.dms-band .dms-gsig[data-state=running]{background:color-mix(in srgb,var(--dms-w) 70%,var(--dsw-alias-label-primary));box-shadow:none}
+/* ---- workspace bands. A Workspace is a *folder*, not a tab: a hue-drawn outline with a 2px hue
+ * rail along the foot, a solid hue pill naming it, and neutral tabs sitting inside. Collapsed, the
+ * folder folds down to just its pill (plus count, chevron and an inline signal). */
+.dms-band{position:relative;flex:none;display:flex;align-items:flex-end;gap:3px;height:100%;margin-bottom:-2px;padding:0 4px;
+  border:1px solid color-mix(in srgb,var(--dms-w) 38%,transparent);border-bottom:2px solid var(--dms-w);border-radius:9px 9px 0 0;
+  background:color-mix(in srgb,var(--dms-w) 4.5%,transparent);transition:background-color .16s ease,border-color .16s ease}
+.dms-band:hover{background:color-mix(in srgb,var(--dms-w) 9%,transparent);border-color:color-mix(in srgb,var(--dms-w) 58%,transparent);border-bottom-color:var(--dms-w)}
+.dms-band[data-has-active]{background:color-mix(in srgb,var(--dms-w) 8%,transparent)}
+.dms-band[data-drop=into]{background:color-mix(in srgb,var(--dms-w) 20%,transparent);border-color:var(--dms-w)}
+/* the pill that names the folder: filled, white type — the one shape no tab ever takes */
+.dms-wchip{position:relative;flex:none;display:inline-flex;align-items:center;align-self:flex-end;gap:5px;max-width:9.4em;height:20px;margin:0 3px 2px 1px;padding:0 7px;
+  border:0;border-radius:5px;background:var(--dms-w);color:#fff;font:600 11px/1 inherit;letter-spacing:.01em;cursor:pointer;outline:none;
+  box-shadow:inset 0 0 0 .5px rgba(0,0,0,.1),0 1px 1px color-mix(in srgb,var(--dms-w) 26%,transparent);
+  transition:filter .14s ease,transform .14s cubic-bezier(.3,.7,.2,1)}
+.dms-wchip:hover{filter:brightness(1.08) saturate(1.04)}
+.dms-wchip:active{transform:scale(.97)}
+.dms-wchip:focus-visible{box-shadow:0 0 0 2px var(--dsw-alias-bg-base,#fff),0 0 0 3.5px var(--dms-w)}
+.dms-wdot{display:none}
+.dms-wchev{flex:none;width:0;height:0;border-left:4px solid currentColor;border-top:3.5px solid transparent;border-bottom:3.5px solid transparent;opacity:.75}
+.dms-band .dms-gcount{flex:none;padding:2px 4px;border-radius:4px;background:rgba(255,255,255,.24);color:#fff;opacity:1;font:700 10px/1 var(--dms-mono);font-variant-numeric:tabular-nums}
+/* inside the pill the "needs you" signal sits in the flow, ringed so it reads on a saturated fill */
+.dms-band .dms-gsig{position:static;width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.18);animation:none}
+.dms-band .dms-gsig[data-state=awaiting]{background:var(--dms-warn);box-shadow:0 0 0 1.5px rgba(255,255,255,.9);animation:dms-breathe-dot 1.6s ease-in-out infinite}
+.dms-band .dms-gsig[data-state=error]{background:var(--dms-error);box-shadow:0 0 0 1.5px rgba(255,255,255,.9)}
+.dms-band .dms-gsig[data-state=running]{background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.18);animation:dms-breathe-dot 1.1s ease-in-out infinite}
+/* folded: the folder keeps its outline and rail but holds nothing but the pill */
+.dms-band[data-collapsed]{align-items:center;padding:0 2px;background:color-mix(in srgb,var(--dms-w) 4%,transparent)}
+.dms-band[data-collapsed] .dms-wchip{margin:0}
+.dms-band[data-collapsed] .dms-gname{max-width:7.4em}
 .dms-wsbar{flex:none;width:2px;height:calc(var(--dms-h) - 15px);border-radius:2px;background:var(--dms-w);opacity:.4;transition:opacity .14s ease}
 .dms-tab[aria-selected=true] .dms-wsbar{opacity:.9}
 /* needs you: one quiet pill for the whole bar, the count in tabular type */
@@ -653,7 +647,7 @@ header:has(> div > div > .dms-strip[data-host=leading]) > *:has(.dms-strip){grid
 @keyframes dms-wave{0%,60%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-1.5px)}}
 @keyframes dms-breathe{0%,100%{transform:scale(.55);opacity:.9}50%{transform:scale(1);opacity:.15}}
 @keyframes dms-land{0%{transform:scale(0)}100%{transform:scale(1)}}
-.dms-tools{flex:none;display:flex;align-items:center;gap:1px;height:100%}
+.dms-tools{flex:none;display:flex;align-items:center;gap:1px;align-self:center;height:auto}
 .dms-tools[data-end]{margin-left:auto;padding-left:8px}
 .dms-btn{display:grid;place-items:center;width:26px;height:min(26px,var(--dms-h));padding:0;border:0;border-radius:var(--dms-r);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer;transition:background-color .12s,color .12s}
 .dms-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
