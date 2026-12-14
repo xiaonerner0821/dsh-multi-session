@@ -32,12 +32,17 @@ const rows = [
   check('2 chip reports collapsed', p.nodes('dms-wchip')[0].props['aria-expanded'], false);
 }
 
-// 3. One workspace only: no bands, but every tab still carries its workspace rail.
+// 3. One workspace only: it is still named — the tag is how you know where you are — and its tabs carry
+//    no extra rail, because the group's own rail already runs under them.
 {
   const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2'] });
-  check('3 no bands', p.nodes('dms-band').length, 0);
+  check('3 the lone workspace is named', p.nodes('dms-band').map((b) => p.textOf(b)), ['工作区A2']);
   check('3 tabs', p.nodes('dms-tab').length, 2);
-  check('3 workspace rails', p.nodes('dms-wsbar').length, 2);
+  check('3 no per-tab rails inside a band', p.nodes('dms-wsbar').length, 0);
+  // and it can still be folded: the current tab stays, the other one hides
+  p.clickNode(p.nodes('dms-wchip')[0]);
+  check('3 a lone workspace folds too', p.nodes('dms-tab').map((t) => t.props['data-id']), ['a1']);
+  check('3 the tag then shows its count', p.textOf(p.nodes('dms-wchip')[0]), '工作区A2');
 }
 
 // 4. The attention pill counts what needs you and jumping goes to the waiting tab.
