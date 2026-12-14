@@ -459,8 +459,20 @@ window.__ModuleLoader__.load({
 /* Web placement: a frame a shade off the page, one hairline along its foot; the selected tab is the
    page itself and breaks through that hairline */
 .dms-strip[data-host=leading]{--dms-h:clamp(22px,calc(var(--dms-bar,38px) - 10px),34px);--dms-th:calc(var(--dms-bar,38px) - 5px);width:auto;margin:8px -28px 0 -20px;padding:0 20px 0 6px;height:var(--dms-bar,38px);
-  background:light-dark(color-mix(in srgb,var(--dms-page) 97%,var(--dms-text)),color-mix(in srgb,var(--dms-page) 93%,var(--dms-text)));
-  box-shadow:inset 0 -1px 0 var(--dms-edge)}
+  background:light-dark(color-mix(in srgb,var(--dms-page) 97%,var(--dms-text)),color-mix(in srgb,var(--dms-page) 93%,var(--dms-text)))}
+/* The bar's hairline and every group's rail are *cut* under the selected tab rather than painted over:
+   with a translucent page colour (glass themes) a covered line still shows through the tab and runs on
+   past its feet. The cut spans the tab plus both feet ([--dms-cut-a, --dms-cut-b], measured after every
+   layout and scroll), and the feet draw the line across that span themselves. */
+.dms-strip[data-host=leading]::before{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--dms-edge);pointer-events:none}
+.dms-strip[data-host=leading]::before,.dms-group::after,.dms-band::after{
+  -webkit-mask-image:linear-gradient(90deg,#000 var(--dms-cut-a0,-99px),transparent var(--dms-cut-a0,-99px),transparent var(--dms-cut-b0,-99px),#000 var(--dms-cut-b0,-99px));
+  mask-image:linear-gradient(90deg,#000 var(--dms-cut-a0,-99px),transparent var(--dms-cut-a0,-99px),transparent var(--dms-cut-b0,-99px),#000 var(--dms-cut-b0,-99px))}
+/* the rails start 4px left of their group, so their mask is shifted by the same amount */
+.dms-strip{--dms-cut-a0:var(--dms-cut-a,-99px);--dms-cut-b0:var(--dms-cut-b,-99px)}
+:is(.dms-group,.dms-band){--dms-cut-a0:calc(var(--dms-cut-a,-99px) + 4px);--dms-cut-b0:calc(var(--dms-cut-b,-99px) + 4px)}
+/* custom properties inherit: a group without its own cut must not pick up the strip's */
+:is(.dms-strip,.dms-group,.dms-band):not([data-cut]){--dms-cut-a:-99px;--dms-cut-b:-99px}
 /* at the very top the bar is flush with the pane: no title row above it to sit under */
 .dms-strip[data-host=leading][data-layout=top]{margin:0 -28px 0 -20px;align-self:stretch;flex:0 0 auto}
 .dms-scroll{position:relative;flex:0 1 auto;min-width:0;height:100%;display:flex;align-items:flex-end;padding:0 12px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
@@ -667,6 +679,16 @@ header:has(.dms-strip[data-layout=top]) .wSkVaW_viewsMoreAnchor{align-self:cente
 header:has(.dms-strip[data-layout=top]) .wSkVaW_titleRow{order:2;flex:0 0 auto;width:auto !important;container-type:normal;margin:0 0 0 auto !important;padding:0 !important;min-height:0;align-self:center}
 header:has(.dms-strip[data-layout=top]) .wSkVaW_titleCluster{flex:0 0 auto;width:auto;margin:0 !important;padding:0 !important;mask-image:none;overflow:visible}
 header:has(.dms-strip[data-layout=top]) .wSkVaW_headerUtilities{margin-left:0 !important;gap:6px}
+/* In the compact row the session-panel toggle — which grows into "后台任务 N" while work runs and folds
+   back when it ends — goes first, left of 标准模式. The row is right-aligned, so growing there pushes
+   only itself leftward and the chips and window buttons to its right stay where they are. */
+header:has(.dms-strip[data-layout=top]) :is(.wSkVaW_titleCluster,.wSkVaW_headerUtilities){display:contents}
+header:has(.dms-strip[data-layout=top]) .wSkVaW_titleRow{gap:6px}
+/* the slot and each registration in it are display:contents wrappers, so the order goes on the component each one renders */
+header:has(.dms-strip[data-layout=top]) .wSkVaW_titleRow [data-slot="conversation.session.header.utilities"] > * > *{order:-1}
+header:has(.dms-strip[data-layout=top]) .wSkVaW_headerActions{order:0}
+header:has(.dms-strip[data-layout=top]) .wSkVaW_headerUtilities > :not([data-slot]){order:1}
+header:has(.dms-strip[data-layout=top]) .wSkVaW_headerCorner{order:2;margin-left:2px !important}
 /* the title lives on the tab now — showing it here again is the duplicate we are removing */
 header:has(.dms-strip[data-layout=top]) .wSkVaW_crumbs{display:none}
 /* each view tab is as tall as the row, its label centred on the row's midline (the same midline the
@@ -2482,6 +2504,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               const w = tag.getBoundingClientRect().width;
               if (w > 0 && Math.abs(w - Math.round(w)) > 0.01) tag.style.width = `${Math.ceil(w)}px`;
             }
+            syncCuts();
           });
 
           // title-bar placement: start after the native menu
@@ -2522,8 +2545,30 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             return () => { cancelAnimationFrame(raf); clearTimeout(late); mo.disconnect(); mount.disconnect(); side.disconnect(); if (ro) ro.disconnect(); fontsOff(); window.removeEventListener('resize', measure); };
           }, [host]);
 
+          // Where the selected tab cuts the floor line: its sheet's box (the tab plus both feet), in the
+          // coordinates of the strip (the hairline, clipped to the visible part of the tab row) and of each
+          // group / band it sits in (their rails). Written straight to the DOM, like the fades.
+          const syncCuts = () => {
+            const strip = stripRef.current;
+            if (!strip || typeof strip.querySelectorAll !== 'function') return;
+            const set = (el, a, b) => {
+              if (b > a) { el.style.setProperty('--dms-cut-a', `${a}px`); el.style.setProperty('--dms-cut-b', `${b}px`); el.setAttribute('data-cut', ''); }
+              else if (el.hasAttribute('data-cut')) { el.style.removeProperty('--dms-cut-a'); el.style.removeProperty('--dms-cut-b'); el.removeAttribute('data-cut'); }
+            };
+            const sheet = strip.querySelector('.dms-tab[aria-selected="true"] > .dms-surface');
+            const r = sheet ? sheet.getBoundingClientRect() : null;
+            const owners = r ? [sheet.closest('.dms-group'), sheet.closest('.dms-band')].filter(Boolean) : [];
+            for (const el of strip.querySelectorAll('[data-cut]')) if (!owners.includes(el)) set(el, 0, 0);
+            if (!r) { set(strip, 0, 0); return; }
+            const s = strip.getBoundingClientRect();
+            const sc = scrollRef.current;
+            const v = sc ? sc.getBoundingClientRect() : s;
+            set(strip, Math.max(r.left, v.left) - s.left, Math.min(r.right, v.right) - s.left);
+            for (const el of owners) { const b = el.getBoundingClientRect(); set(el, r.left - b.left, r.right - b.left); }
+          };
           // overflow fades; written straight to the DOM to avoid re-rendering on scroll
           const syncGeometry = useCallback(() => {
+            syncCuts();
             const sc = scrollRef.current;
             if (sc) {
               const f = [];
