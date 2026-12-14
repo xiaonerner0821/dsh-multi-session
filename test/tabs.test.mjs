@@ -120,29 +120,30 @@ const rows = [
   check('9 hover lifecycle is safe', threw, false);
 }
 
-// 10. The bar has two rows to choose from in the Web pane: under the session title (default) or at the
-//     very top above it. The choice lives in the shared preferences, and the strip carries it so the CSS
-//     can pick the header rows without any JS measurement.
+// 10. The bar has two rows to choose from in the Web pane: at the very top (default, the browser's
+//     arrangement) or under the session title. The choice lives in the shared preferences, and the strip
+//     carries it so the CSS can pick the header rows without any JS measurement.
 {
   const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'] });
-  check('10 stacked by default', p.node('dms-strip').props['data-layout'], 'stacked');
-  const toggle = p.nodes('dms-btn').find((n) => n.props['aria-label'] === 'Switch tab bar row');
-  check('10 the toggle is in the tool area', !!toggle, true);
-  p.clickNode(toggle);
-  check('10 preference persists', p.prefs().layout, 'top');
-  check('10 strip reports the top row', p.node('dms-strip').props['data-layout'], 'top');
-  check('10 button reads as pressed', p.nodes('dms-btn').find((n) => n.props['aria-label'] === 'Switch tab bar row').props['aria-pressed'], true);
-  p.clickNode(p.nodes('dms-btn').find((n) => n.props['aria-label'] === 'Switch tab bar row'));
-  check('10 and back to stacked', p.prefs().layout, 'stacked');
-  check('10 strip reports stacked', p.node('dms-strip').props['data-layout'], 'stacked');
+  const toggleOf = () => p.nodes('dms-btn').find((n) => n.props['aria-label'] === 'Switch tab bar row');
+  check('10 top by default', p.node('dms-strip').props['data-layout'], 'top');
+  check('10 the toggle is in the tool area', !!toggleOf(), true);
+  check('10 button reads as pressed at the top', toggleOf().props['aria-pressed'], true);
+  p.clickNode(toggleOf());
+  check('10 preference persists', p.prefs().layout, 'stacked');
+  check('10 strip reports the stacked row', p.node('dms-strip').props['data-layout'], 'stacked');
+  check('10 button reads as released', toggleOf().props['aria-pressed'], false);
+  p.clickNode(toggleOf());
+  check('10 and back to the top', p.prefs().layout, 'top');
+  check('10 strip reports top', p.node('dms-strip').props['data-layout'], 'top');
 }
 
-// 11. A stored choice is honoured on the next load, and an unknown value falls back to stacked.
+// 11. A stored choice is honoured on the next load, and an unknown value falls back to the default (top).
 {
-  const top = makePage({ sessions: rows, current: 'a1', tabs: ['a1'], prefs: { layout: 'top' } });
-  check('11 stored top survives a reload', top.node('dms-strip').props['data-layout'], 'top');
+  const stacked = makePage({ sessions: rows, current: 'a1', tabs: ['a1'], prefs: { layout: 'stacked' } });
+  check('11 stored stacked survives a reload', stacked.node('dms-strip').props['data-layout'], 'stacked');
   const junk = makePage({ sessions: rows, current: 'a1', tabs: ['a1'], prefs: { layout: 'sideways' } });
-  check('11 unknown value falls back', junk.node('dms-strip').props['data-layout'], 'stacked');
+  check('11 unknown value falls back to top', junk.node('dms-strip').props['data-layout'], 'top');
 }
 
 report();

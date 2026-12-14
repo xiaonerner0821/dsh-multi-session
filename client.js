@@ -216,8 +216,9 @@ window.__ModuleLoader__.load({
       if (v && isObj(v.wsCollapsed)) for (const k of Object.keys(v.wsCollapsed)) { if (v.wsCollapsed[k] === true && k.length < 400) wsCollapsed[k] = true; }
       const wsColor = {};
       if (v && isObj(v.wsColor)) for (const k of Object.keys(v.wsColor)) { if (k.length < 400 && GROUP_COLORS.some((c) => c.id === v.wsColor[k])) wsColor[k] = v.wsColor[k]; }
-      // where the bar sits in the conversation pane: under the title row (default) or above it
-      const layout = v && v.layout === 'top' ? 'top' : 'stacked';
+      // where the bar sits in the conversation pane: at the very top (default, the browser's arrangement)
+      // or under the session title row
+      const layout = v && v.layout === 'stacked' ? 'stacked' : 'top';
       return { placement, titlebarHeight, barHeight, overflow, layout, bottomHidden: !!(v && v.bottomHidden), wsBands, wsCollapsed, wsColor, closed: sanitizeClosed(v && v.closed) };
     }
     const pageOf = (s) => ({ tabs: s.tabs, pinned: s.pinned, seen: s.seen, current: s.current, groups: s.groups, groupOf: s.groupOf });
@@ -488,14 +489,18 @@ window.__ModuleLoader__.load({
 .dms-tab[aria-selected=true]{z-index:2;background:transparent;color:var(--dms-text);font-weight:500}
 .dms-band .dms-tab[aria-selected=true]{--dms-o:var(--dms-w);--dms-ow:2px;--dms-R:10px}
 .dms-group:not([data-kind=pinned]) .dms-tab[aria-selected=true]{--dms-o:var(--dms-g);--dms-ow:2px;--dms-R:10px}
-/* The selected tab is a sheet of the page: a rectangle whose side hairline stops a foot above the floor,
-   where an ellipse turns it outward and lands it on the bar's hairline (or on its Workspace's rail).
-   Both feet are drawn as SVG, so the curve is anti-aliased and *nothing* is painted outside it — a
-   gradient ring would leave a coloured halo on the frame. */
+/* The selected tab is a sheet of the page: a rectangle whose side line stops a foot above the floor,
+   where a quarter arc turns it outward onto the floor line (the bar's hairline, or the Workspace's
+   2px rail). The feet are SVG paths: the page colour inside the curve, the outline colour on it, and
+   nothing outside — so no halo lands on the frame. Their two ends sit on the centre line of the lines
+   they meet, and the tab itself starts on a whole pixel (the name tags are rounded up to one), which
+   keeps a 2px rail and a 2px arc on the same device columns instead of a pixel apart. */
 .dms-surface{--dms-wing:11px;--dms-foot:9px;position:absolute;inset:0 calc(0px - var(--dms-wing));z-index:-1;pointer-events:none}
-.dms-band .dms-tab[aria-selected=true] .dms-surface,.dms-group:not([data-kind=pinned]) .dms-tab[aria-selected=true] .dms-surface{--dms-wing:14px;--dms-foot:12px}
-.dms-surface > svg{position:absolute;bottom:0;left:0;display:block;overflow:visible}
-.dms-surface > svg:last-child{left:auto;right:0;transform:scaleX(-1)}
+.dms-surface[data-grouped]{--dms-wing:14px;--dms-foot:12px}
+/* both feet paint above the sheet: the left one comes before it in the DOM, and the sheet would
+   otherwise cover the foot's vertical run and the start of its arc */
+.dms-surface > svg{position:absolute;bottom:0;left:0;display:block;z-index:1}
+.dms-surface > svg:last-child{left:auto;right:0}
 .dms-surface-c{position:absolute;inset:0 var(--dms-wing);background:var(--dms-page);border-radius:var(--dms-R) var(--dms-R) 0 0}
 .dms-surface-c::before{content:"";position:absolute;inset:0 0 var(--dms-foot);border:var(--dms-ow) solid var(--dms-o);border-bottom:0;border-radius:var(--dms-R) var(--dms-R) 0 0}
 .dms-line{display:none}
@@ -532,6 +537,9 @@ window.__ModuleLoader__.load({
   cursor:pointer;outline:none;white-space:nowrap;transition:box-shadow .12s ease,transform .12s cubic-bezier(.3,.7,.2,1)}
 .dms-gchip{background:var(--dms-g);color:var(--dms-gink,#fff)}
 .dms-wchip{background:var(--dms-w);color:var(--dms-wink,#fff)}
+/* tags are text-sized, so their width is fractional; round it up so every tab after a tag starts on a whole
+   pixel — then a selected tab's side line and its feet land on the same device column at 1x and 2x */
+:is(.dms-gchip,.dms-wchip) > .dms-gname{display:inline-block}
 .dms-gchip:hover{box-shadow:inset 0 0 0 100px color-mix(in srgb,var(--dms-gink,#fff) 14%,transparent)}
 .dms-wchip:hover{box-shadow:inset 0 0 0 100px color-mix(in srgb,var(--dms-wink,#fff) 14%,transparent)}
 :is(.dms-gchip,.dms-wchip):active{transform:scale(.97)}
@@ -647,17 +655,23 @@ header:has(> div > div > .dms-strip[data-host=leading][data-layout=stacked]) > *
    own chips (标准模式 …) and the window buttons on the right. The session title is not repeated there,
    because the selected tab already carries it. */
 header:has(> div > div > .dms-strip[data-host=leading][data-layout=top]){display:flex;flex-wrap:wrap;align-items:center;column-gap:10px;
-  min-height:0 !important;padding:0 28px 6px 20px !important;border-bottom:.5px solid var(--dsw-alias-border-l3,transparent)}
+  min-height:0 !important;padding:0 28px 0 20px !important;border-bottom:.5px solid var(--dsw-alias-border-l3,transparent)}
 header:has(> div > div > .dms-strip[data-host=leading][data-layout=top]) > div:has(.dms-strip){flex:0 0 100%;order:0;margin:0;padding:0}
 /* the header's own slot div is display:contents, so these two become direct flex children of the header */
-header:has(.dms-strip[data-layout=top]) .wSkVaW_tabs{order:1;flex:0 1 auto;width:auto !important;min-width:0;min-height:0;margin:0 !important;padding:0 !important}
+/* the view tabs take all the width the chips leave: the host folds tabs into "…" when their row is
+   narrower than they are, so a row sized to its own content would collapse itself */
+header:has(.dms-strip[data-layout=top]) .wSkVaW_tabs{order:1;flex:1 1 0;width:auto !important;min-width:0;height:var(--dms-bar,38px);min-height:0;margin:0 !important;padding:0 !important;align-self:stretch;align-items:stretch}
+header:has(.dms-strip[data-layout=top]) .wSkVaW_viewTabs{align-items:stretch;min-height:0;height:100%}
+header:has(.dms-strip[data-layout=top]) .wSkVaW_viewsMoreAnchor{align-self:center}
 /* the title row is a size container by default, which zeroes its intrinsic width as a flex item */
-header:has(.dms-strip[data-layout=top]) .wSkVaW_titleRow{order:2;flex:0 1 auto;width:auto !important;container-type:normal;margin:0 0 0 auto !important;padding:0 !important;min-height:0}
+header:has(.dms-strip[data-layout=top]) .wSkVaW_titleRow{order:2;flex:0 0 auto;width:auto !important;container-type:normal;margin:0 0 0 auto !important;padding:0 !important;min-height:0;align-self:center}
 header:has(.dms-strip[data-layout=top]) .wSkVaW_titleCluster{flex:0 0 auto;width:auto;margin:0 !important;padding:0 !important;mask-image:none;overflow:visible}
 header:has(.dms-strip[data-layout=top]) .wSkVaW_headerUtilities{margin-left:0 !important;gap:6px}
 /* the title lives on the tab now — showing it here again is the duplicate we are removing */
 header:has(.dms-strip[data-layout=top]) .wSkVaW_crumbs{display:none}
-header:has(.dms-strip[data-layout=top]) .wSkVaW_tab{min-height:30px;margin-top:0;margin-bottom:0;padding-top:6px;padding-bottom:6px}
+/* each view tab is as tall as the row, its label centred on the row's midline (the same midline the
+   chips on the right sit on), and its active underline lands on the header's own bottom border */
+header:has(.dms-strip[data-layout=top]) .wSkVaW_tab{display:flex;align-items:center;height:100%;min-height:0;margin:0 calc(-1 * var(--dsh-tab-hit-inline,10px)) !important;padding:0 var(--dsh-tab-hit-inline,10px) !important}
 /* the view row (对话 / 轨迹 …) spans the full width when it sits under the title */
 header:has(> div > div > .dms-strip[data-host=leading][data-layout=stacked]) .wSkVaW_tabs{grid-column:1 / -1 !important}
 /* status signal: three slots that each state arranges differently, so the shape alone tells the state */
@@ -1614,7 +1628,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             return { ok: true };
           },
           setPlacement(p) { const r = runtimeOf(); store.set((s) => ({ ...s, placement: { ...s.placement, [r]: p } })); },
-          setLayout(v) { store.set((s) => ({ ...s, layout: v === 'top' ? 'top' : 'stacked' })); },
+          setLayout(v) { store.set((s) => ({ ...s, layout: v === 'stacked' ? 'stacked' : 'top' })); },
           setTitlebarHeight(v) { store.set((s) => ({ ...s, titlebarHeight: v == null ? null : clampTb(v) })); },
           setBarHeight(v) { store.set((s) => ({ ...s, barHeight: v == null ? null : clampBar(v) })); },
           setOverflow(v) { store.set((s) => ({ ...s, overflow: v === 'shrink' ? 'shrink' : 'scroll' })); },
@@ -2146,23 +2160,35 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         };
         const stopMarquee = (tabEl) => { tabEl.removeAttribute('data-marquee'); };
 
-        // One foot of the selected tab: the fill is the page, the curve is the tab's outline. Geometry
-        // matches the tab's own radius (8px alone, 10px inside a group, whose 2px rail the wider foot
-        // reaches down to).
-        // The box is `wing` wide and `r` tall, and the tab's own left edge is its right edge (the sheet is
-        // inset by the same wing), so the arc ends exactly where the vertical hairline ends. Its centre is
-        // one radius above the floor, which makes it tangent to both — that is what keeps the join seamless.
-        const footOf = (grouped) => {
-          const w = grouped ? 14 : 11; // equals the sheet's --dms-wing
-          const r = grouped ? 12 : 9;
-          const x = w + (grouped ? 1 : 0.5); // the hairline's centre line (half its width in from the tab edge)
-          return { w: x + 1, r, d: `M${x} 0A${r} ${r} 0 0 1 ${x - r} ${r}`, end: x };
+        // One foot of the selected tab, drawn left-to-right: a short run along the floor line, a quarter
+        // arc, then a short run up the side line. Both ends sit on the centre line of the line they meet
+        // (the floor line's centre is half its width above the floor; the side line's is half its width in
+        // from the tab's edge) and overlap it, so foot and line read as one stroke. The tab itself starts
+        // on a whole pixel — the name tags are rounded up to one — which is what keeps a 2px rail and a
+        // 2px arc on the same device columns instead of a pixel apart.
+        //   box: `wing + stroke` wide (the tab's edge is at x = wing), `foot` tall (the side line stops there)
+        // Each side is drawn in its own coordinates (no mirroring: a flipped box moves the side line
+        // across its centre and lands it one column off the real one).
+        const footOf = (grouped, side) => {
+          const s = grouped ? 2 : 1;
+          const wing = grouped ? 14 : 11;
+          const foot = grouped ? 12 : 9;
+          const r = grouped ? 9 : 7; // a little under the foot height, so a crisp vertical run continues the side line first
+          const y = foot - s / 2;
+          const w = wing + s;
+          if (side === 'r') {
+            const x = s / 2; // the right side line's centre, half a stroke in from the tab's right edge
+            return { w, h: foot, d: `M${w} ${y}H${x + r}A${r} ${r} 0 0 1 ${x} ${y - r}V0` };
+          }
+          const x = wing + s / 2;
+          return { w, h: foot, d: `M0 ${y}H${x - r}A${r} ${r} 0 0 0 ${x} ${y - r}V0` };
         };
         function Shoulder(p) {
-          const f = footOf(!!p.grouped);
-          return h('svg', { width: f.w, height: f.r, viewBox: `0 0 ${f.w} ${f.r}`, 'aria-hidden': true, focusable: 'false' },
-            h('path', { key: 1, d: `${f.d}H${f.end}Z`, style: { fill: 'var(--dms-page)' } }),
-            h('path', { key: 2, d: f.d, style: { fill: 'none', stroke: 'var(--dms-o)', strokeWidth: 'var(--dms-ow)', strokeLinecap: 'round' } }));
+          const f = footOf(!!p.grouped, p.side);
+          return h('svg', { width: f.w, height: f.h, viewBox: `0 0 ${f.w} ${f.h}`, 'aria-hidden': true, focusable: 'false' },
+            // the page fill is the tab's side of the curve: closed towards the tab's edge, never the frame
+            h('path', { key: 1, d: p.side === 'r' ? `${f.d}H0V${f.h}H${f.w}Z` : `${f.d}H${f.w}V${f.h}H0Z`, style: { fill: 'var(--dms-page)' } }),
+            h('path', { key: 2, d: f.d, style: { fill: 'none', stroke: 'var(--dms-o)', strokeWidth: 'var(--dms-ow)' } }));
         }
 
         const Tab = memo(function Tab(p) {
@@ -2228,10 +2254,10 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             onDoubleClick: (e) => e.stopPropagation(),
           }, h(Icon.close)),
           // the selected tab's sheet and its two feet live inside the tab, so they can never drift from it
-          selected ? h('span', { className: 'dms-surface', 'aria-hidden': true },
-            h(Shoulder, { key: 'l', grouped: !!inGroup }),
+          selected ? h('span', { className: 'dms-surface', 'data-grouped': inGroup ? '' : undefined, 'aria-hidden': true },
+            h(Shoulder, { key: 'l', side: 'l', grouped: !!inGroup }),
             h('span', { key: 'c', className: 'dms-surface-c' }),
-            h(Shoulder, { key: 'r', grouped: !!inGroup })) : null);
+            h(Shoulder, { key: 'r', side: 'r', grouped: !!inGroup })) : null);
         });
 
         // left edge in the title bar: after the Desktop-owned menu, measured by hit-testing the caption row
@@ -2443,6 +2469,20 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             if (!prev || prev.state !== curState || prev.accent !== accent || prev.warn !== warn) tabSignal.set({ state: curState, accent, warn });
           });
           useEffect(() => () => tabSignal.set(null), []);
+
+          // Name tags are as wide as their text, which is a fractional width, and every tab after a tag
+          // inherits that fraction. A selected tab's side line and its feet are drawn by different boxes,
+          // and on a fractional x the browser can snap them to neighbouring device pixels — a visible one-
+          // pixel step. Pinning each tag to the next whole pixel keeps the tabs on integer x.
+          useLayoutEffect(() => {
+            const root = stripRef.current;
+            if (!root || typeof root.querySelectorAll !== 'function') return;
+            for (const tag of root.querySelectorAll('.dms-gchip,.dms-wchip')) {
+              tag.style.width = '';
+              const w = tag.getBoundingClientRect().width;
+              if (w > 0 && Math.abs(w - Math.round(w)) > 0.01) tag.style.width = `${Math.ceil(w)}px`;
+            }
+          });
 
           // title-bar placement: start after the native menu
           useLayoutEffect(() => {
@@ -2882,8 +2922,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             if (host === 'leading') {
               items.push(
                 h(Sep, { key: 'ls' }), h(Head, { key: 'lh' }, t('layoutHead')),
-                h(MenuItem, { key: 'l-stacked', role: 'menuitemradio', checked: st.layout !== 'top', label: t('layoutStacked'), onSelect: () => actions.setLayout('stacked'), close }),
-                h(MenuItem, { key: 'l-top', role: 'menuitemradio', checked: st.layout === 'top', label: t('layoutTop'), onSelect: () => actions.setLayout('top'), close }),
+                h(MenuItem, { key: 'l-top', role: 'menuitemradio', checked: st.layout !== 'stacked', label: t('layoutTop'), onSelect: () => actions.setLayout('top'), close }),
+                h(MenuItem, { key: 'l-stacked', role: 'menuitemradio', checked: st.layout === 'stacked', label: t('layoutStacked'), onSelect: () => actions.setLayout('stacked'), close }),
               );
             }
             items.push(
@@ -3032,7 +3072,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
 
           return h('div', {
             ref: stripRef, className: 'dms-strip', 'data-host': host, 'data-placement': placement,
-            'data-layout': host === 'leading' ? (st.layout === 'top' ? 'top' : 'stacked') : undefined,
+            'data-layout': host === 'leading' ? (st.layout === 'stacked' ? 'stacked' : 'top') : undefined,
             'data-overflow': st.overflow === 'shrink' ? 'shrink' : 'scroll', 'data-bands': multi ? '' : undefined,
             style: host === 'leading' ? { '--dms-bar': `${barH}px` } : undefined,
             onContextMenu: (e) => { if (isBackground(e.target)) openMenuAt('strip', null, e.currentTarget, e); },
@@ -3070,11 +3110,11 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             }, h(Icon.swap)) : null,
             // in the browser the bar lives in the pane, so it has two rows to choose from
             host === 'leading' ? h('button', {
-              type: 'button', className: 'dms-btn', 'aria-pressed': st.layout === 'top',
+              type: 'button', className: 'dms-btn', 'aria-pressed': st.layout !== 'stacked',
               'aria-label': t('swapLayout'),
-              title: `${t('swapLayout')} → ${st.layout === 'top' ? t('layoutHintStacked') : t('layoutHintTop')}`,
-              onClick: () => actions.setLayout(st.layout === 'top' ? 'stacked' : 'top'),
-            }, (st.layout === 'top' ? Icon.layoutTop : Icon.layoutStacked)()) : null,
+              title: `${t('swapLayout')} → ${st.layout === 'stacked' ? t('layoutHintTop') : t('layoutHintStacked')}`,
+              onClick: () => actions.setLayout(st.layout === 'stacked' ? 'top' : 'stacked'),
+            }, (st.layout === 'stacked' ? Icon.layoutStacked : Icon.layoutTop)()) : null,
             h('span', { className: 'dms-sep', 'aria-hidden': true }),
             h('button', {
               type: 'button', className: 'dms-btn', disabled: rightbarDisabled, 'aria-pressed': !rightbarDisabled && rightbarExpanded,
