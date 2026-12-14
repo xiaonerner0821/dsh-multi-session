@@ -63,6 +63,8 @@ window.__ModuleLoader__.load({
       overflowHead: 'When there are too many tabs', overflowScroll: 'Scroll horizontally', overflowShrink: 'Shrink tabs to fit',
       placement: 'Tab bar position', placeTitlebar: 'Title bar', placeBelow: 'Below conversation header', titlebarOnly: 'Windows Desktop only',
       swapPlacement: 'Swap tab bar position',
+      layoutHead: 'Tab bar row', layoutStacked: 'Below the title', layoutTop: 'At the very top, above the title',
+      swapLayout: 'Switch tab bar row', layoutHintStacked: 'Tabs under the session title', layoutHintTop: 'Tabs above the session title',
       tbHeight: 'Title bar height', tbCompact: 'Compact', tbDefault: 'Default', tbStandard: 'Original', tbRoomy: 'Roomy',
       tbDragHint: 'Drag to resize the title bar, double-click to reset',
       barHeight: 'Tab bar height', barDragHint: 'Drag to resize the tab bar, double-click to reset', tbXL: 'Extra roomy',
@@ -100,6 +102,8 @@ window.__ModuleLoader__.load({
       overflowHead: '标签太多时', overflowScroll: '横向滚动', overflowShrink: '缩小宽度，全部显示',
       placement: '标签栏位置', placeTitlebar: '标题栏', placeBelow: '会话头部下方', titlebarOnly: '仅 Windows 桌面端',
       swapPlacement: '切换标签栏位置',
+      layoutHead: '标签栏排布', layoutStacked: '标题之下', layoutTop: '最顶部（标题之上）',
+      swapLayout: '切换标签栏排布', layoutHintStacked: '标签在会话标题下面', layoutHintTop: '标签在会话标题上面',
       tbHeight: '标题栏高度', tbCompact: '紧凑', tbDefault: '默认', tbStandard: '原始', tbRoomy: '宽松',
       tbDragHint: '拖动调整标题栏高度，双击恢复默认',
       barHeight: '标签栏高度', barDragHint: '拖动调整标签栏高度，双击恢复默认', tbXL: '特大',
@@ -129,13 +133,19 @@ window.__ModuleLoader__.load({
     };
     // group colours: hues spread around the wheel, each readable as a chip
     // fill with white text and as a thin underline on light and dark pages
+    // Each colour has a light-theme and a dark-theme shade (saturated on a light page, pastel on a dark
+    // one), so a name tag and its rail stay readable without the plugin knowing the theme.
     const GROUP_COLORS = [
-      { id: 'blue', zh: '蓝', en: 'Blue', c: '#3b7cf0' }, { id: 'teal', zh: '青', en: 'Teal', c: '#0f9b8e' },
-      { id: 'green', zh: '绿', en: 'Green', c: '#3f9d4a' }, { id: 'amber', zh: '琥珀', en: 'Amber', c: '#d08a00' },
-      { id: 'orange', zh: '橙', en: 'Orange', c: '#e2622f' }, { id: 'rose', zh: '玫红', en: 'Rose', c: '#d9437a' },
-      { id: 'violet', zh: '紫', en: 'Violet', c: '#8a5cf0' }, { id: 'slate', zh: '灰', en: 'Slate', c: '#6b7787' },
+      { id: 'blue', zh: '蓝', en: 'Blue', c: '#1a73e8', d: '#8ab4f8' }, { id: 'teal', zh: '青', en: 'Teal', c: '#007b83', d: '#78d9ec' },
+      { id: 'green', zh: '绿', en: 'Green', c: '#188038', d: '#81c995' }, { id: 'amber', zh: '琥珀', en: 'Amber', c: '#f9ab00', d: '#fdd663' },
+      { id: 'orange', zh: '橙', en: 'Orange', c: '#fa903e', d: '#fcad70' }, { id: 'rose', zh: '玫红', en: 'Rose', c: '#d01884', d: '#ff8bcb' },
+      { id: 'violet', zh: '紫', en: 'Violet', c: '#9334e6', d: '#d7aefb' }, { id: 'slate', zh: '灰', en: 'Slate', c: '#5f6368', d: '#dadce0' },
     ];
-    const colorOf = (id) => (GROUP_COLORS.find((g) => g.id === id) || GROUP_COLORS[0]).c;
+    const swatchOf = (id) => GROUP_COLORS.find((g) => g.id === id) || GROUP_COLORS[0];
+    const colorOf = (id) => { const s = swatchOf(id); return `light-dark(${s.c}, ${s.d})`; };
+    // white type on a dark fill, near-black type on a light one
+    const inkOn = (hex) => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 128 ? '#fff' : '#202124'; };
+    const inkOf = (id) => { const s = swatchOf(id); return `light-dark(${inkOn(s.c)}, ${inkOn(s.d)})`; };
 
     // ------------------------------------------------------------------ helpers
     const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -206,10 +216,12 @@ window.__ModuleLoader__.load({
       if (v && isObj(v.wsCollapsed)) for (const k of Object.keys(v.wsCollapsed)) { if (v.wsCollapsed[k] === true && k.length < 400) wsCollapsed[k] = true; }
       const wsColor = {};
       if (v && isObj(v.wsColor)) for (const k of Object.keys(v.wsColor)) { if (k.length < 400 && GROUP_COLORS.some((c) => c.id === v.wsColor[k])) wsColor[k] = v.wsColor[k]; }
-      return { placement, titlebarHeight, barHeight, overflow, bottomHidden: !!(v && v.bottomHidden), wsBands, wsCollapsed, wsColor, closed: sanitizeClosed(v && v.closed) };
+      // where the bar sits in the conversation pane: under the title row (default) or above it
+      const layout = v && v.layout === 'top' ? 'top' : 'stacked';
+      return { placement, titlebarHeight, barHeight, overflow, layout, bottomHidden: !!(v && v.bottomHidden), wsBands, wsCollapsed, wsColor, closed: sanitizeClosed(v && v.closed) };
     }
     const pageOf = (s) => ({ tabs: s.tabs, pinned: s.pinned, seen: s.seen, current: s.current, groups: s.groups, groupOf: s.groupOf });
-    const prefsOf = (s) => ({ placement: s.placement, titlebarHeight: s.titlebarHeight, barHeight: s.barHeight, overflow: s.overflow, bottomHidden: s.bottomHidden, wsBands: s.wsBands, wsCollapsed: s.wsCollapsed, wsColor: s.wsColor, closed: s.closed });
+    const prefsOf = (s) => ({ placement: s.placement, titlebarHeight: s.titlebarHeight, barHeight: s.barHeight, overflow: s.overflow, layout: s.layout, bottomHidden: s.bottomHidden, wsBands: s.wsBands, wsCollapsed: s.wsCollapsed, wsColor: s.wsColor, closed: s.closed });
 
     // other pages that have not said goodbye: live ones plus frozen / discarded ones (see OPEN_KEEP_MS)
     function otherOpenPages() {
@@ -420,124 +432,122 @@ window.__ModuleLoader__.load({
       check: () => svg([h('path', { key: 1, d: 'M3.5 8.25 6.5 11l6-6.25' })], 12),
       bell: () => svg([h('path', { key: 1, d: 'M4.4 7a3.6 3.6 0 0 1 7.2 0v3.1l1.15 1.65H3.25L4.4 10.1z' }), h('path', { key: 2, d: 'M6.6 13.2a1.45 1.45 0 0 0 2.8 0' })], 13),
       fork: () => svg([h('circle', { key: 1, cx: 4.6, cy: 4.2, r: 1.6 }), h('circle', { key: 2, cx: 4.6, cy: 11.8, r: 1.6 }), h('circle', { key: 3, cx: 11.4, cy: 8, r: 1.6 }), h('path', { key: 4, d: 'M4.6 5.8v4.4M6.2 4.9h2.6a1.6 1.6 0 0 1 1.6 1.6v.3' })], 13),
+      // two rows with a tab in the upper one: which row the bar takes
+      rows: () => svg([h('path', { key: 1, d: 'M2.5 4.5h11M2.5 11.5h11' }), h('path', { key: 2, d: 'M4.4 2.6h7.2v3.8H4.4z', fill: 'currentColor', stroke: 'none', opacity: .55 })], 14),
     };
 
     // ------------------------------------------------------------------ styles
     const CSS = `
 .dms-strip,.dms-menu{--dms-accent:var(--dsw-alias-brand-primary,#3a6df0);--dms-warn:var(--dsw-alias-state-warn-primary,#e5a00d);--dms-error:var(--dsw-alias-state-error-primary,#d94a4a);--dms-idle:var(--dsw-alias-label-caption,#8a8f99);--dms-mono:ui-monospace,"Cascadia Mono","JetBrains Mono",SFMono-Regular,Consolas,monospace;--dms-r:6px}
-.dms-strip{--dms-h:28px;position:relative;display:flex;align-items:flex-end;gap:2px;min-width:0;box-sizing:border-box;font-size:12.5px;line-height:1;color:var(--dsw-alias-label-secondary);-webkit-app-region:no-drag;user-select:none}
+.dms-strip{--dms-h:28px;--dms-th:28px;--dms-page:var(--dsw-alias-bg-base,#fff);--dms-text:var(--dsw-alias-label-primary,#1b1e23);--dms-ink:var(--dsw-alias-label-secondary,#4a5160);
+  --dms-muted:var(--dsw-alias-label-tertiary,#8a8f99);--dms-edge:var(--dsw-alias-border-l3,rgba(127,127,127,.24));--dms-face:color-mix(in srgb,var(--dms-text) 9%,transparent);
+  position:relative;display:flex;align-items:flex-end;gap:0;min-width:0;box-sizing:border-box;font-size:var(--dsh-content-font-size-secondary,13px);line-height:1.4;color:var(--dms-ink);-webkit-app-region:no-drag;user-select:none}
 .dms-strip *{box-sizing:border-box}
-.dms-strip[data-host=overlay]{--dms-h:clamp(20px,calc(var(--dsh-windows-titlebar-height,40px) - 10px),28px);position:fixed;top:0;height:var(--dsh-windows-titlebar-height,40px);
+.dms-strip[data-host=overlay]{--dms-h:clamp(20px,calc(var(--dsh-windows-titlebar-height,40px) - 10px),28px);--dms-th:calc(var(--dsh-windows-titlebar-height,40px) - 5px);position:fixed;top:0;height:var(--dsh-windows-titlebar-height,40px);
   left:max(var(--dms-menu-end,180px),calc(var(--dsh-windows-sidebar-width,0px) + 12px));
   right:calc(100vw - env(titlebar-area-x,0px) - env(titlebar-area-width,calc(100vw - 144px)) + 10px);
   pointer-events:none;-webkit-app-region:drag;z-index:5}
 .dms-strip[data-host=overlay] > *{pointer-events:auto;-webkit-app-region:no-drag}
-.dms-strip[data-host=leading]{--dms-h:clamp(22px,calc(var(--dms-bar,38px) - 10px),34px);width:auto;margin:8px -28px 0 -20px;padding:0 20px 0 14px;height:var(--dms-bar,38px);position:relative;
-  background:var(--dsw-alias-bg-base,#fff);padding-bottom:1px;box-sizing:border-box;
-  box-shadow:inset 0 -1px 0 var(--dsw-alias-border-l2,rgba(127,127,127,.22))}
-.dms-scroll{position:relative;flex:0 1 auto;min-width:0;height:100%;display:flex;align-items:flex-end;padding:4px 0 2px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+/* Web placement: a frame a shade off the page, one hairline along its foot; the selected tab is the
+   page itself and breaks through that hairline */
+.dms-strip[data-host=leading]{--dms-h:clamp(22px,calc(var(--dms-bar,38px) - 10px),34px);--dms-th:calc(var(--dms-bar,38px) - 5px);width:auto;margin:8px -28px 0 -20px;padding:0 20px 0 6px;height:var(--dms-bar,38px);
+  background:light-dark(color-mix(in srgb,var(--dms-page) 97%,var(--dms-text)),color-mix(in srgb,var(--dms-page) 93%,var(--dms-text)));
+  box-shadow:inset 0 -1px 0 var(--dms-edge)}
+/* at the very top the bar is flush with the pane: no title row above it to sit under */
+.dms-strip[data-host=leading][data-layout=top]{margin:0 -28px 0 -20px;align-self:stretch}
+.dms-scroll{position:relative;flex:0 1 auto;min-width:0;height:100%;display:flex;align-items:flex-end;padding:0 12px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
 .dms-scroll::-webkit-scrollbar{display:none}
 .dms-scroll[data-fade~=l]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 22px);mask-image:linear-gradient(90deg,transparent,#000 22px)}
 .dms-scroll[data-fade~=r]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
 .dms-scroll[data-fade~=l][data-fade~=r]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent)}
-.dms-tabs{position:relative;display:flex;align-items:flex-end;gap:0;height:100%;padding:0 2px 0 4px}
-/* page tab: rounded shoulders, a 1px outline, sitting on the folder's rail — the selected one grows
-   into the pane below and covers the rail, the way a browser tab does */
-.dms-tab{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:7px;height:calc(100% - 8px);line-height:1.12;min-width:108px;max-width:236px;padding:0 7px 0 11px;
-  border-radius:8px 8px 0 0;border:1px solid color-mix(in srgb,var(--dms-w,var(--dms-accent)) 22%,var(--dsw-alias-border-l2,rgba(127,127,127,.28)));border-bottom:0;
-  background:color-mix(in srgb,var(--dsw-alias-bg-base,#fff) 62%,transparent);cursor:default;color:var(--dsw-alias-label-secondary);outline:none;
-  transition:background-color .14s ease,color .14s ease,border-color .14s ease,opacity .14s ease}
-.dms-tab + .dms-tab{margin-left:-1px}
+.dms-tabs{position:relative;display:flex;align-items:flex-end;gap:0;height:100%;padding:0}
+/* A tab at rest is just its text: no fill, no outline, a short divider between neighbours, a soft
+   rounded face on hover. The selected one becomes a piece of the page: filled, outlined, with two
+   concave feet that flow into the hairline (or into the Workspace's rail). */
+.dms-tab{--dms-o:var(--dms-edge);--dms-ow:1px;--dms-R:8px;position:relative;isolation:isolate;flex:0 0 auto;display:flex;align-items:center;gap:6px;width:176px;min-width:96px;height:var(--dms-th);
+  padding:0 5px 3px 12px;border-radius:8px 8px 0 0;cursor:default;color:var(--dms-ink);outline:none;transition:color .12s ease}
+.dms-tab + .dms-tab{margin-left:1px}
+.dms-tab:where(:not([aria-selected=true])) + .dms-tab:where(:not([aria-selected=true]))::before{content:"";position:absolute;left:-1px;top:calc(50% - 8.5px);width:1px;height:14px;
+  background:color-mix(in srgb,var(--dms-text) 20%,transparent);pointer-events:none;transition:opacity .1s ease-out}
+.dms-tab:where(:not([aria-selected=true])):hover::after{content:"";position:absolute;inset:3px 3px 6px;border-radius:10px;background:var(--dms-face);z-index:-1;pointer-events:none}
+.dms-tab:hover::before,:where(.dms-tab:hover) + .dms-tab::before{opacity:0}
+.dms-tab:hover{color:var(--dms-text)}
 /* shrink mode: every tab starts from the same width and gives up space equally; scrolling is only a last resort */
 .dms-strip[data-overflow=shrink] .dms-tabs{min-width:0;flex:1 1 auto}
-.dms-strip[data-overflow=shrink] .dms-tab{flex:0 1 208px;min-width:34px;container:dms-tab/inline-size}
+.dms-strip[data-overflow=shrink] .dms-tab{flex:0 1 176px;width:auto;min-width:34px;container:dms-tab/inline-size}
 @container dms-tab (max-width:96px){.dms-key{display:none}}
 @container dms-tab (max-width:64px){.dms-label{display:none}.dms-unpin{display:none}.dms-sig{margin-left:auto}.dms-x{margin-right:auto}}
 @container dms-tab (max-width:48px){.dms-x{display:none}}
-.dms-tab:hover{background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary);border-color:color-mix(in srgb,var(--dms-w,var(--dms-accent)) 45%,var(--dsw-alias-border-l2,rgba(127,127,127,.28)))}
-.dms-tab[aria-selected=true]{z-index:2;height:calc(100% - 3px);margin-bottom:-2px;padding-bottom:2px;background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary);
-  border-color:color-mix(in srgb,var(--dms-w,var(--dms-accent)) 55%,var(--dsw-alias-border-l2,rgba(127,127,127,.28)));border-bottom:0;
-  box-shadow:0 1px 0 0 var(--dsw-alias-bg-base,#fff)}
-.dms-tab[aria-selected=true]::after{content:none}
-.dms-tab:focus-visible{box-shadow:0 0 0 1.5px var(--dms-accent)}
+.dms-tab[aria-selected=true]{z-index:2;background:var(--dms-page);color:var(--dms-text);font-weight:500}
+.dms-band .dms-tab[aria-selected=true]{--dms-o:var(--dms-w);--dms-ow:2px;--dms-R:11px}
+.dms-group:not([data-kind=pinned]) .dms-tab[aria-selected=true]{--dms-o:var(--dms-g);--dms-ow:2px;--dms-R:11px}
+/* the outline stops one foot above the floor; each foot is a quarter ring that turns it outward */
+.dms-line{display:none}
+.dms-tab[aria-selected=true] > .dms-line{display:block;position:absolute;left:0;right:0;top:0;bottom:var(--dms-R);border:var(--dms-ow) solid var(--dms-o);border-bottom:0;border-radius:8px 8px 0 0;pointer-events:none;z-index:1}
+.dms-line::before,.dms-line::after{content:"";position:absolute;top:100%;width:var(--dms-R);height:var(--dms-R);pointer-events:none}
+.dms-line::before{left:calc(0px - var(--dms-R));background:radial-gradient(circle at 0 0,transparent calc(var(--dms-R) - var(--dms-ow) - .6px),var(--dms-o) calc(var(--dms-R) - var(--dms-ow)),var(--dms-o) calc(var(--dms-R) - .4px),var(--dms-page) var(--dms-R))}
+.dms-line::after{right:calc(0px - var(--dms-R));background:radial-gradient(circle at 100% 0,transparent calc(var(--dms-R) - var(--dms-ow) - .6px),var(--dms-o) calc(var(--dms-R) - var(--dms-ow)),var(--dms-o) calc(var(--dms-R) - .4px),var(--dms-page) var(--dms-R))}
+.dms-tab:focus-visible{box-shadow:inset 0 0 0 2px var(--dms-accent)}
 .dms-tab[data-cold=true] .dms-label{opacity:.72}
 .dms-tab[data-state=awaiting]:not([aria-selected=true]) .dms-label{color:var(--dsw-alias-state-warn-label,var(--dms-warn))}
 .dms-tab[data-dragging=true]{opacity:.38}
-.dms-tab[data-drop=before]::before,.dms-tab[data-drop=after]::after{content:"";position:absolute;top:4px;bottom:4px;width:2px;border-radius:1px;background:var(--dms-accent);z-index:3}
-.dms-tab[data-drop=before]::before{left:-2px}.dms-tab[data-drop=after]::after{right:-2px}
-.dms-divider{flex:none;width:1px;height:calc(var(--dms-h) - 12px);margin:0 4px;background:var(--dsw-alias-border-l2,rgba(127,127,127,.3))}
-/* ---- groups: a coloured pill leads its tabs, a hairline of the same colour
- * runs under them; collapsed, only the pill (name + count) stays. Pinned tabs
- * are a group of their own with a quiet pin for a chip. */
-.dms-group{position:relative;flex:none;display:flex;align-items:center;gap:2px;height:100%;padding:0 3px 0 2px;margin:0 3px}
-.dms-group::after{content:"";position:absolute;left:3px;right:3px;bottom:calc((100% - var(--dms-h)) / 2 - 3px);height:2px;border-radius:2px;background:var(--dms-g);opacity:.85;pointer-events:none;transform-origin:left center;animation:dms-gline .26s cubic-bezier(.3,.7,.2,1)}
-.dms-group[data-collapsed]::after{display:none}
-.dms-group[data-kind=pinned]{--dms-g:color-mix(in srgb,var(--dsw-alias-label-primary) 22%,transparent);margin-left:0}
+.dms-tab[data-drop=before]::before,.dms-tab[data-drop=after]::after{content:"";position:absolute;top:5px;bottom:8px;height:auto;width:2px;border-radius:1px;background:var(--dms-accent);opacity:1;z-index:3}
+.dms-tab[data-drop=before]::before{left:-2px;right:auto}.dms-tab[data-drop=after]::after{right:-2px;left:auto}
+.dms-divider{flex:none;align-self:center;width:1px;height:14px;margin:0 6px;background:color-mix(in srgb,var(--dms-text) 20%,transparent)}
+/* ---- manual groups and Workspaces share one grammar: a filled name tag in the group's colour,
+ * and a 2px rail of that colour running under the tag and every tab of the group. The selected
+ * tab of a group is outlined in that colour and its feet land on the rail. Pinned tabs are a
+ * quiet group of their own with a pin for a tag and no rail. */
+.dms-group,.dms-band{position:relative;flex:none;display:flex;align-items:flex-end;height:100%;padding:0 12px 0 0;margin-left:12px}
+:is(.dms-group,.dms-band):first-child{margin-left:0}
+.dms-group::after,.dms-band::after{content:"";position:absolute;left:-4px;right:0;bottom:0;height:2px;border-radius:2px;pointer-events:none;transform-origin:left center;animation:dms-gline .26s cubic-bezier(.3,.7,.2,1)}
+.dms-group::after{background:var(--dms-g)}
+.dms-band::after{background:var(--dms-w)}
+:is(.dms-group,.dms-band)[data-collapsed]{padding-right:4px}
+.dms-group[data-kind=pinned]{--dms-g:transparent;margin-left:0;padding-right:4px}
+.dms-group[data-kind=pinned]::after{display:none}
 .dms-group[data-dragging]{opacity:.42}
-.dms-group[data-drop=before]::before,.dms-group[data-drop=after]::before{content:"";position:absolute;top:5px;bottom:5px;width:2px;border-radius:1px;background:var(--dms-accent)}
-.dms-group[data-drop=before]::before{left:-3px}.dms-group[data-drop=after]::before{right:-3px}
+.dms-group[data-drop=before]::before,.dms-group[data-drop=after]::before{content:"";position:absolute;top:5px;bottom:8px;width:2px;border-radius:1px;background:var(--dms-accent)}
+.dms-group[data-drop=before]::before{left:-7px}.dms-group[data-drop=after]::before{right:2px}
 @keyframes dms-gline{from{transform:scaleX(.2);opacity:0}}
 .dms-group:not([data-kind=pinned]) > .dms-tab{animation:dms-gin .2s cubic-bezier(.3,.7,.2,1)}
 @keyframes dms-gin{from{opacity:0;transform:translateX(-5px)}}
-.dms-gchip{flex:none;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:calc(var(--dms-h) - 7px);min-width:calc(var(--dms-h) - 7px);max-width:150px;padding:0 9px;border-radius:999px;
-  background:var(--dms-g);color:#fff;font-size:11.5px;font-weight:600;line-height:1;letter-spacing:.015em;cursor:pointer;outline:none;
-  box-shadow:inset 0 0 0 .5px rgba(0,0,0,.14),inset 0 1px 0 rgba(255,255,255,.18),0 1px 2px color-mix(in srgb,var(--dms-g) 35%,transparent);
-  transition:filter .14s ease,transform .14s cubic-bezier(.3,.7,.2,1),box-shadow .14s ease}
-.dms-gchip:hover{filter:brightness(1.08) saturate(1.05)}
-.dms-gchip:active{transform:scale(.96)}
-.dms-gchip:focus-visible{box-shadow:0 0 0 2px var(--dsw-alias-bg-base,#fff),0 0 0 3.5px var(--dms-g)}
-.dms-gchip:not([data-named]){padding:0}
-.dms-gchip[data-drop=into]{transform:scale(1.08);box-shadow:0 0 0 2px var(--dsw-alias-bg-base,#fff),0 0 0 4px var(--dms-g)}
-.dms-gname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dms-gcount{flex:none;font:700 10px/1 var(--dms-mono);font-variant-numeric:tabular-nums}
-.dms-gchip[data-named] .dms-gcount{padding:2px 5px;margin-right:-4px;border-radius:999px;background:rgba(255,255,255,.26)}
-.dms-group[data-collapsed] .dms-gchip{box-shadow:inset 0 0 0 .5px rgba(0,0,0,.14),0 0 0 2px color-mix(in srgb,var(--dms-g) 22%,transparent)}
-.dms-gsig{position:absolute;top:-2px;right:-2px;width:8px;height:8px;border-radius:50%;background:var(--dms-accent);box-shadow:0 0 0 1.5px var(--dsw-alias-bg-base,#fff)}
+/* the name tag: the only filled shape on the bar, so a group can never be mistaken for a tab */
+.dms-gchip,.dms-wchip{flex:none;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:4px;align-self:flex-end;height:22px;min-width:22px;max-width:10em;
+  margin:0 7px calc((var(--dms-th) + 3px) / 2 - 11px) 0;padding:0 7px;border:0;border-radius:6px;font-size:12px;font-weight:500;line-height:1;letter-spacing:.01em;
+  cursor:pointer;outline:none;white-space:nowrap;transition:box-shadow .12s ease,transform .12s cubic-bezier(.3,.7,.2,1)}
+.dms-gchip{background:var(--dms-g);color:var(--dms-gink,#fff)}
+.dms-wchip{background:var(--dms-w);color:var(--dms-wink,#fff)}
+.dms-gchip:hover{box-shadow:inset 0 0 0 100px color-mix(in srgb,var(--dms-gink,#fff) 14%,transparent)}
+.dms-wchip:hover{box-shadow:inset 0 0 0 100px color-mix(in srgb,var(--dms-wink,#fff) 14%,transparent)}
+:is(.dms-gchip,.dms-wchip):active{transform:scale(.97)}
+.dms-gchip:focus-visible{outline:2px solid var(--dms-g);outline-offset:2px}
+.dms-wchip:focus-visible{outline:2px solid var(--dms-w);outline-offset:2px}
+.dms-gchip:not([data-named]){padding:0 4px}
+.dms-gchip[data-drop=into],.dms-band[data-drop=into] .dms-wchip{transform:scale(1.06);outline:2px solid var(--dms-accent);outline-offset:2px}
+.dms-gname{min-width:0;max-width:8em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3}
+/* the count rides on the tag as a small white disc, and only once the group is folded */
+.dms-gcount{flex:none;display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 4px;margin-right:-3px;border-radius:999px;background:rgba(255,255,255,.92);color:#202124;
+  font-size:10.5px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.dms-band:not([data-collapsed]) .dms-gcount,.dms-group:not([data-collapsed]) .dms-gchip[data-named] .dms-gcount{display:none}
+.dms-gsig{position:static;flex:none;width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(255,255,255,.92)}
 .dms-gsig[data-state=awaiting]{background:var(--dms-warn);animation:dms-breathe-dot 1.6s ease-in-out infinite}
 .dms-gsig[data-state=error]{background:var(--dms-error)}
-.dms-gsig[data-state=running]{background:#fff;box-shadow:0 0 0 1.5px var(--dms-g),0 0 0 3px var(--dsw-alias-bg-base,#fff);animation:dms-breathe-dot 1.1s ease-in-out infinite}
+.dms-gsig[data-state=running]{background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.2);animation:dms-breathe-dot 1.1s ease-in-out infinite}
 @keyframes dms-breathe-dot{0%,100%{transform:scale(.8)}50%{transform:scale(1.1)}}
-.dms-gchip[data-kind=pinned]{min-width:0;width:auto;height:auto;padding:0 3px 0 2px;background:transparent;color:var(--dsw-alias-label-caption);box-shadow:none;cursor:default}
-.dms-gchip[data-kind=pinned]:hover{filter:none}
-.dms-group[data-kind=pinned][data-drop=into] .dms-gchip{color:var(--dms-accent);transform:scale(1.15)}
-.dms-ginput{flex:none;width:112px;height:calc(var(--dms-h) - 7px);padding:0 10px;border:0;border-radius:999px;outline:2px solid var(--dms-g);outline-offset:0;background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary);font:600 11.5px/1 inherit;user-select:text}
-.dms-tab[data-grouped][aria-selected=true]{background:color-mix(in srgb,var(--dms-g) 11%,var(--dsw-alias-bg-layer-1,var(--dsw-alias-bg-base)))}
-.dms-tab[data-grouped] .dms-line{background:var(--dms-g)}
+.dms-gchip[data-kind=pinned]{min-width:0;padding:0 2px;margin-right:2px;background:transparent;color:var(--dms-muted);box-shadow:none;cursor:default}
+.dms-gchip[data-kind=pinned]:hover{box-shadow:none}
+.dms-group[data-kind=pinned][data-drop=into] .dms-gchip{color:var(--dms-accent);transform:scale(1.15);outline:none}
+.dms-ginput{flex:none;align-self:flex-end;width:112px;height:22px;margin:0 7px calc((var(--dms-th) + 3px) / 2 - 11px) 0;padding:0 8px;border:0;border-radius:6px;outline:2px solid var(--dms-g);outline-offset:0;
+  background:var(--dms-page);color:var(--dms-text);font-family:inherit;font-size:12px;font-weight:500;user-select:text}
 .dms-tab[data-drop=merge]{background:color-mix(in srgb,var(--dms-accent) 13%,transparent);outline:1.5px dashed var(--dms-accent);outline-offset:-1.5px}
-.dms-tabs[data-drop-end]::after{content:"";flex:none;width:2px;height:calc(var(--dms-h) - 8px);margin-left:4px;border-radius:1px;background:var(--dms-accent)}
-.dms-strip[data-overflow=shrink] .dms-group{flex:0 1 auto;min-width:0}
+.dms-tabs[data-drop-end]::after{content:"";flex:none;align-self:center;width:2px;height:16px;margin-left:4px;border-radius:1px;background:var(--dms-accent)}
+.dms-strip[data-overflow=shrink] :is(.dms-group,.dms-band){flex:0 1 auto;min-width:0}
 .dms-mi-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--dot);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.18)}
-/* ---- workspace bands. A Workspace is a *folder*, not a tab: a hue-drawn outline with a 2px hue
- * rail along the foot, a solid hue pill naming it, and neutral tabs sitting inside. Collapsed, the
- * folder folds down to just its pill (plus count, chevron and an inline signal). */
-.dms-band{position:relative;flex:none;display:flex;align-items:flex-end;gap:3px;height:100%;margin-bottom:-2px;padding:0 4px;
-  border:1px solid color-mix(in srgb,var(--dms-w) 38%,transparent);border-bottom:2px solid var(--dms-w);border-radius:9px 9px 0 0;
-  background:color-mix(in srgb,var(--dms-w) 4.5%,transparent);transition:background-color .16s ease,border-color .16s ease}
-.dms-band:hover{background:color-mix(in srgb,var(--dms-w) 9%,transparent);border-color:color-mix(in srgb,var(--dms-w) 58%,transparent);border-bottom-color:var(--dms-w)}
-.dms-band[data-has-active]{background:color-mix(in srgb,var(--dms-w) 8%,transparent)}
-.dms-band[data-drop=into]{background:color-mix(in srgb,var(--dms-w) 20%,transparent);border-color:var(--dms-w)}
-/* the pill that names the folder: filled, white type — the one shape no tab ever takes */
-.dms-wchip{position:relative;flex:none;display:inline-flex;align-items:center;align-self:flex-end;gap:5px;max-width:9.4em;height:20px;margin:0 3px 2px 1px;padding:0 7px;
-  border:0;border-radius:5px;background:var(--dms-w);color:#fff;font:600 11px/1 inherit;letter-spacing:.01em;cursor:pointer;outline:none;
-  box-shadow:inset 0 0 0 .5px rgba(0,0,0,.1),0 1px 1px color-mix(in srgb,var(--dms-w) 26%,transparent);
-  transition:filter .14s ease,transform .14s cubic-bezier(.3,.7,.2,1)}
-.dms-wchip:hover{filter:brightness(1.08) saturate(1.04)}
-.dms-wchip:active{transform:scale(.97)}
-.dms-wchip:focus-visible{box-shadow:0 0 0 2px var(--dsw-alias-bg-base,#fff),0 0 0 3.5px var(--dms-w)}
-.dms-wdot{display:none}
-.dms-wchev{flex:none;width:0;height:0;border-left:4px solid currentColor;border-top:3.5px solid transparent;border-bottom:3.5px solid transparent;opacity:.75}
-.dms-band .dms-gcount{flex:none;padding:2px 4px;border-radius:4px;background:rgba(255,255,255,.24);color:#fff;opacity:1;font:700 10px/1 var(--dms-mono);font-variant-numeric:tabular-nums}
-/* inside the pill the "needs you" signal sits in the flow, ringed so it reads on a saturated fill */
-.dms-band .dms-gsig{position:static;width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.18);animation:none}
-.dms-band .dms-gsig[data-state=awaiting]{background:var(--dms-warn);box-shadow:0 0 0 1.5px rgba(255,255,255,.9);animation:dms-breathe-dot 1.6s ease-in-out infinite}
-.dms-band .dms-gsig[data-state=error]{background:var(--dms-error);box-shadow:0 0 0 1.5px rgba(255,255,255,.9)}
-.dms-band .dms-gsig[data-state=running]{background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.18);animation:dms-breathe-dot 1.1s ease-in-out infinite}
-/* folded: the folder keeps its outline and rail but holds nothing but the pill */
-.dms-band[data-collapsed]{align-items:center;padding:0 2px;background:color-mix(in srgb,var(--dms-w) 4%,transparent)}
-.dms-band[data-collapsed] .dms-wchip{margin:0}
-.dms-band[data-collapsed] .dms-gname{max-width:7.4em}
-.dms-wsbar{flex:none;width:2px;height:calc(var(--dms-h) - 15px);border-radius:2px;background:var(--dms-w);opacity:.4;transition:opacity .14s ease}
-.dms-tab[aria-selected=true] .dms-wsbar{opacity:.9}
+.dms-wdot,.dms-wchev{display:none}
+/* a pinned tab sits outside every band, so it keeps a short bar in its Workspace's colour */
+.dms-wsbar{display:none}
+.dms-group[data-kind=pinned] .dms-wsbar{display:block;flex:none;width:2px;height:12px;border-radius:2px;background:var(--dms-w);opacity:.6}
 /* needs you: one quiet pill for the whole bar, the count in tabular type */
 .dms-attn{display:inline-flex;align-items:center;gap:4px;height:min(24px,var(--dms-h));padding:0 7px;border:0;border-radius:999px;cursor:pointer;
   background:color-mix(in srgb,var(--dms-warn) 15%,transparent);color:var(--dsw-alias-state-warn-label,var(--dms-warn));
@@ -599,25 +609,30 @@ window.__ModuleLoader__.load({
 .dms-sw:hover{transform:scale(1.14)}
 .dms-sw:focus-visible{outline:none;box-shadow:0 0 0 2px var(--dsw-alias-bg-overlay,#fff),0 0 0 3.5px var(--dms-accent)}
 .dms-sw[aria-checked=true]{box-shadow:0 0 0 2px var(--dsw-alias-bg-overlay,#fff),0 0 0 3.5px var(--sw)}
-.dms-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.005em}
+.dms-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.4;letter-spacing:.005em}
 .dms-label > span{display:inline}
 .dms-tab[data-marquee] .dms-label{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6px,#000 calc(100% - 8px),transparent);mask-image:linear-gradient(90deg,transparent,#000 6px,#000 calc(100% - 8px),transparent)}
 .dms-tab[data-marquee] .dms-label > span{display:inline-block;padding:0 6px 0 2px;margin-left:-2px;animation:dms-marquee var(--dms-dur,4s) linear 0s infinite alternate;will-change:transform}
 @keyframes dms-marquee{0%{transform:translateX(0)}88%,100%{transform:translateX(var(--dms-shift,0px))}}
-.dms-x{flex:none;display:grid;place-items:center;width:18px;height:18px;margin-right:-1px;border:0;border-radius:4px;background:transparent;color:inherit;opacity:0;cursor:pointer;padding:0;transition:opacity .12s ease,background-color .12s ease}
-.dms-tab:hover .dms-x,.dms-tab[aria-selected=true] .dms-x,.dms-tab:focus-within .dms-x{opacity:.62}
+.dms-x{flex:none;display:grid;place-items:center;width:20px;height:20px;border:0;border-radius:50%;background:transparent;color:var(--dms-muted);opacity:0;cursor:pointer;padding:0;transition:opacity .12s ease,background-color .12s ease,color .12s ease}
+.dms-tab:hover .dms-x,.dms-tab[aria-selected=true] .dms-x,.dms-tab:focus-within .dms-x{opacity:1}
 .dms-tab[data-pinned=true] .dms-unpin{opacity:.5;margin-right:-4px}
-.dms-x:hover{opacity:1 !important;background:var(--dsw-alias-interactive-bg-hover)}
+.dms-x:hover{opacity:1 !important;color:var(--dms-text);background:var(--dms-face)}
 .dms-input{flex:1 1 auto;min-width:0;height:20px;margin:0 -3px;padding:0 3px;border:0;border-radius:3px;outline:1.5px solid var(--dms-accent);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;user-select:text}
 .dms-key{flex:0 0 auto;order:0;position:relative;z-index:1;min-width:13px;height:14px;padding:0 3px;display:grid;place-items:center;border-radius:3px;font:600 9.5px/1 var(--dms-mono);font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--dsw-alias-label-primary) 14%,transparent);opacity:0;transition:opacity .14s ease}
 .dms-strip:hover .dms-key,.dms-strip:has(.dms-tab:focus-visible) .dms-key{opacity:.7}
 .dms-strip:hover .dms-tab:hover .dms-key,.dms-strip:hover .dms-tab[aria-selected=true] .dms-key,.dms-tab:focus-visible .dms-key{opacity:1}
 .dms-line{display:none}
-/* Web placement: the tab bar takes the row right under the title, above the host's
-   对话 / 轨迹 row, so tabs live at the top of the pane the way a browser puts them.
-   Both rules are conditional on our own strip, so a host without the slot is untouched. */
-header:has(> div > div > .dms-strip[data-host=leading]){grid-template-rows:30px calc(var(--dms-bar,38px) + 8px) !important;padding-bottom:0 !important}
-header:has(> div > div > .dms-strip[data-host=leading]) > *:has(.dms-strip){grid-row:2 !important}
+/* Web placement, two rows to choose from. Both rule sets are conditional on our own strip, so a host
+   without the slot, or the Desktop title bar (data-host=overlay), is untouched.
+   stacked — title row, then the tabs, then the host's 对话 / 轨迹 row;
+   top — the tabs first, then the title and the view row, the way a browser stacks them. */
+header:has(> div > div > .dms-strip[data-host=leading][data-layout=stacked]){grid-template-rows:30px calc(var(--dms-bar,38px) + 8px) !important;padding-bottom:0 !important}
+header:has(> div > div > .dms-strip[data-host=leading][data-layout=stacked]) > *:has(.dms-strip){grid-row:2 !important}
+header:has(> div > div > .dms-strip[data-host=leading][data-layout=top]){grid-template-rows:calc(var(--dms-bar,38px) + 4px) 30px auto !important;padding-top:0 !important;padding-bottom:0 !important}
+header:has(> div > div > .dms-strip[data-host=leading][data-layout=top]) > *:has(.dms-strip){grid-row:1 !important;grid-column:1 / -1 !important}
+/* the view row (对话 / 轨迹 …) spans the full width under the title in both layouts */
+header:has(> div > div > .dms-strip[data-host=leading]) .wSkVaW_tabs{grid-column:1 / -1 !important}
 /* status signal: three slots that each state arranges differently, so the shape alone tells the state */
 .dms-sig{position:relative;flex:none;width:12px;height:12px;display:flex;align-items:center;justify-content:center;gap:1.5px}
 .dms-sig > i{display:block;flex:none;font-style:normal}
@@ -647,9 +662,9 @@ header:has(> div > div > .dms-strip[data-host=leading]) > *:has(.dms-strip){grid
 @keyframes dms-wave{0%,60%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-1.5px)}}
 @keyframes dms-breathe{0%,100%{transform:scale(.55);opacity:.9}50%{transform:scale(1);opacity:.15}}
 @keyframes dms-land{0%{transform:scale(0)}100%{transform:scale(1)}}
-.dms-tools{flex:none;display:flex;align-items:center;gap:1px;align-self:center;height:auto}
+.dms-tools{flex:none;display:flex;align-items:center;gap:2px;align-self:flex-end;height:var(--dms-th);padding-bottom:3px}
 .dms-tools[data-end]{margin-left:auto;padding-left:8px}
-.dms-btn{display:grid;place-items:center;width:26px;height:min(26px,var(--dms-h));padding:0;border:0;border-radius:var(--dms-r);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer;transition:background-color .12s,color .12s}
+.dms-btn{display:grid;place-items:center;width:26px;height:min(26px,var(--dms-h));padding:0;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer;transition:background-color .12s,color .12s}
 .dms-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .dms-btn:active:not(:disabled){background:var(--dsw-alias-interactive-bg-active)}
 .dms-btn:focus-visible{outline:1.5px solid var(--dms-accent);outline-offset:-1px}
@@ -1570,6 +1585,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             return { ok: true };
           },
           setPlacement(p) { const r = runtimeOf(); store.set((s) => ({ ...s, placement: { ...s.placement, [r]: p } })); },
+          setLayout(v) { store.set((s) => ({ ...s, layout: v === 'top' ? 'top' : 'stacked' })); },
           setTitlebarHeight(v) { store.set((s) => ({ ...s, titlebarHeight: v == null ? null : clampTb(v) })); },
           setBarHeight(v) { store.set((s) => ({ ...s, barHeight: v == null ? null : clampBar(v) })); },
           setOverflow(v) { store.set((s) => ({ ...s, overflow: v === 'shrink' ? 'shrink' : 'scroll' })); },
@@ -1959,7 +1975,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         const Swatches = ({ value, onPick, close, zh }) => h('div', { className: 'dms-sws', role: 'group' },
           GROUP_COLORS.map((c) => h('button', {
             key: c.id, type: 'button', className: 'dms-sw', role: 'menuitemradio', 'aria-checked': value === c.id,
-            'aria-label': zh ? c.zh : c.en, title: zh ? c.zh : c.en, style: { '--sw': c.c },
+            'aria-label': zh ? c.zh : c.en, title: zh ? c.zh : c.en, style: { '--sw': colorOf(c.id) },
             onClick: () => { onPick(c.id); close(); },
           })));
         const Sep = () => h('div', { className: 'dms-ms', role: 'separator' });
@@ -2705,7 +2721,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               key: `g:${gid}`, className: 'dms-group', role: 'group', 'aria-label': label,
               'data-collapsed': g.collapsed || undefined, 'data-dragging': drag && drag.gid === gid ? true : undefined,
               'data-drop': overChip && drag.side === 'before' ? 'before' : overChip && drag.side === 'after' ? 'after' : undefined,
-              style: { '--dms-g': colorOf(g.color) },
+              style: { '--dms-g': colorOf(g.color), '--dms-gink': inkOf(g.color) },
             },
             gRenaming === gid
               ? h('input', {
@@ -2763,7 +2779,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                 'data-collapsed': band.collapsed || undefined, 'data-state': urgent || undefined,
                 'data-has-active': band.ids.indexOf(activeId) >= 0 || undefined,
                 'data-drop': overBand ? 'into' : undefined,
-                style: { '--dms-w': meta.color },
+                style: { '--dms-w': meta.color, '--dms-wink': inkOf(meta.colorId) },
               },
               h('div', {
                 className: 'dms-wchip', role: 'button', tabIndex: 0, 'aria-expanded': !band.collapsed,
@@ -2809,6 +2825,14 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               for (const v of BAR_PRESETS) {
                 items.push(h(MenuItem, { key: `h${v}`, role: 'menuitemradio', checked: curH === v, label: t(names[v]), hint: `${v}px`, onSelect: () => actions.setBarHeight(v === BAR_DEFAULT ? null : v), close }));
               }
+            }
+            // only the in-pane bar has a row to move: the Desktop title bar has its own place
+            if (host === 'leading') {
+              items.push(
+                h(Sep, { key: 'ls' }), h(Head, { key: 'lh' }, t('layoutHead')),
+                h(MenuItem, { key: 'l-stacked', role: 'menuitemradio', checked: st.layout !== 'top', label: t('layoutStacked'), onSelect: () => actions.setLayout('stacked'), close }),
+                h(MenuItem, { key: 'l-top', role: 'menuitemradio', checked: st.layout === 'top', label: t('layoutTop'), onSelect: () => actions.setLayout('top'), close }),
+              );
             }
             items.push(
               h(Sep, { key: 'os' }), h(Head, { key: 'oh' }, t('overflowHead')),
@@ -2956,6 +2980,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
 
           return h('div', {
             ref: stripRef, className: 'dms-strip', 'data-host': host, 'data-placement': placement,
+            'data-layout': host === 'leading' ? (st.layout === 'top' ? 'top' : 'stacked') : undefined,
             'data-overflow': st.overflow === 'shrink' ? 'shrink' : 'scroll', 'data-bands': multi ? '' : undefined,
             style: host === 'leading' ? { '--dms-bar': `${barH}px` } : undefined,
             onContextMenu: (e) => { if (isBackground(e.target)) openMenuAt('strip', null, e.currentTarget, e); },
@@ -2991,6 +3016,13 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               title: `${t('swapPlacement')} → ${t(otherPlacement === 'titlebar' ? 'placeTitlebar' : 'placeBelow')}`,
               onClick: () => actions.setPlacement(otherPlacement),
             }, h(Icon.swap)) : null,
+            // in the browser the bar lives in the pane, so it has two rows to choose from
+            host === 'leading' ? h('button', {
+              type: 'button', className: 'dms-btn', 'aria-pressed': st.layout === 'top',
+              'aria-label': t('swapLayout'),
+              title: `${t('swapLayout')} → ${st.layout === 'top' ? t('layoutHintStacked') : t('layoutHintTop')}`,
+              onClick: () => actions.setLayout(st.layout === 'top' ? 'stacked' : 'top'),
+            }, h(Icon.rows)) : null,
             h('span', { className: 'dms-sep', 'aria-hidden': true }),
             h('button', {
               type: 'button', className: 'dms-btn', disabled: rightbarDisabled, 'aria-pressed': !rightbarDisabled && rightbarExpanded,
