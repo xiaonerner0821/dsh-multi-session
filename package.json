@@ -30,7 +30,7 @@
   },
   "keywords": ["dsh", "deepseek-harness", "dsh-plugin", "tabs", "multi-session"],
   "engines": {
-    "dsh": "^0.2.1-rc.1",
+    "dsh": "^0.2.1-rc.1 || ^0.3.0-rc.1",
     "node": ">=20"
   },
   "dsh": {
