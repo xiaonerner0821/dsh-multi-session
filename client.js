@@ -2222,7 +2222,9 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           }
           const x = wing + s / 2;
           const d = `M0 ${y}H${x - r}A${r} ${r} 0 0 1 ${x} ${y - r}V0`;
-          const corner = `M${wing} 0H${x}V${y - r}A${r} ${r} 0 0 1 ${x - r} ${y}H0V${foot}H${wing}Z`;
+          // the arc is the stroke's own arc traced backwards, so its sweep flag flips (1 -> 0); with 1 it
+          // bulges the other way, and the corner the foot encloses stays empty
+          const corner = `M${wing} 0H${x}V${y - r}A${r} ${r} 0 0 0 ${x - r} ${y}H0V${foot}H${wing}Z`;
           return { w, h: foot, d, fill: corner };
         };
         function Shoulder(p) {
