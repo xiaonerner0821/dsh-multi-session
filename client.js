@@ -489,7 +489,9 @@ window.__ModuleLoader__.load({
 .dms-tab + .dms-tab{margin-left:1px}
 .dms-tab:where(:not([aria-selected=true])) + .dms-tab:where(:not([aria-selected=true]))::before{content:"";position:absolute;left:-1px;top:calc(50% - 8.5px);width:1px;height:14px;
   background:color-mix(in srgb,var(--dms-text) 20%,transparent);pointer-events:none;transition:opacity .1s ease-out}
-.dms-tab:where(:not([aria-selected=true])):hover::after{content:"";position:absolute;inset:3px 3px 6px;border-radius:10px;background:var(--dms-face);z-index:-1;pointer-events:none}
+/* the wash is the whole tab, same shape and radius as the tab itself: a smaller inset block reads as a
+   second, lighter background sitting under the label */
+.dms-tab:where(:not([aria-selected=true])):hover::after{content:"";position:absolute;inset:0;border-radius:var(--dms-R) var(--dms-R) 0 0;background:var(--dms-face);z-index:-1;pointer-events:none}
 .dms-tab:hover::before,:where(.dms-tab:hover) + .dms-tab::before{opacity:0}
 .dms-tab:hover{color:var(--dms-text)}
 /* shrink mode: every tab starts from the same width and gives up space equally; scrolling is only a last resort */
@@ -513,7 +515,13 @@ window.__ModuleLoader__.load({
    otherwise cover the foot's vertical run and the start of its arc */
 .dms-surface > svg{position:absolute;bottom:0;left:0;display:block;z-index:1}
 .dms-surface > svg:last-child{left:auto;right:0}
-.dms-surface-c{position:absolute;inset:0 var(--dms-wing);background:var(--dms-page);border-radius:var(--dms-R) var(--dms-R) 0 0}
+/* The sheet is the selected tab's own box — the rectangle the two feet hang off — and the only shape a
+   theme can paint without drawing a corner the browser-tab outline does not have. Themes should target
+   [data-dms-sheet] here (fill via --dms-sheet-fill, frost via --dms-sheet-blur) instead of painting
+   .dms-tab: a background or an inset ring on the tab element itself is a rectangle, so its bottom edge
+   and bottom corners show up beside the feet. A rim on the sheet must leave the bottom side out. */
+.dms-surface-c{position:absolute;inset:0 var(--dms-wing);background:var(--dms-sheet-fill,var(--dms-page));border-radius:var(--dms-R) var(--dms-R) 0 0;
+  -webkit-backdrop-filter:var(--dms-sheet-blur,none);backdrop-filter:var(--dms-sheet-blur,none)}
 .dms-surface-c::before{content:"";position:absolute;inset:0 0 var(--dms-foot);border:var(--dms-ow) solid var(--dms-o);border-bottom:0;border-radius:var(--dms-R) var(--dms-R) 0 0}
 .dms-line{display:none}
 .dms-tab:focus-visible{box-shadow:inset 0 0 0 2px var(--dms-accent)}
@@ -2278,7 +2286,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           // the selected tab's sheet and its two feet live inside the tab, so they can never drift from it
           selected ? h('span', { className: 'dms-surface', 'data-grouped': inGroup ? '' : undefined, 'aria-hidden': true },
             h(Shoulder, { key: 'l', side: 'l', grouped: !!inGroup }),
-            h('span', { key: 'c', className: 'dms-surface-c' }),
+            h('span', { key: 'c', className: 'dms-surface-c', 'data-dms-sheet': '' }),
             h(Shoulder, { key: 'r', side: 'r', grouped: !!inGroup })) : null);
         });
 
