@@ -520,9 +520,13 @@ window.__ModuleLoader__.load({
    [data-dms-sheet] here (fill via --dms-sheet-fill, frost via --dms-sheet-blur) instead of painting
    .dms-tab: a background or an inset ring on the tab element itself is a rectangle, so its bottom edge
    and bottom corners show up beside the feet. A rim on the sheet must leave the bottom side out. */
-.dms-surface-c{position:absolute;inset:0 var(--dms-wing);background:var(--dms-sheet-fill,var(--dms-page));border-radius:var(--dms-R) var(--dms-R) 0 0;
+/* the tab's body, from its top down to the foot line (the feet own everything below it) */
+.dms-surface-c{position:absolute;inset:0 var(--dms-wing) var(--dms-foot);background:var(--dms-sheet-fill,var(--dms-page));border-radius:var(--dms-R) var(--dms-R) 0 0;
   -webkit-backdrop-filter:var(--dms-sheet-blur,none);backdrop-filter:var(--dms-sheet-blur,none)}
-.dms-surface-c::before{content:"";position:absolute;inset:0 0 var(--dms-foot);border:var(--dms-ow) solid var(--dms-o);border-bottom:0;border-radius:var(--dms-R) var(--dms-R) 0 0}
+.dms-surface-c::before{content:"";position:absolute;inset:0;border:var(--dms-ow) solid var(--dms-o);border-bottom:0;border-radius:var(--dms-R) var(--dms-R) 0 0}
+/* the band between the two feet, same paper as the sheet and same height as the feet */
+.dms-sill{position:absolute;left:var(--dms-wing);right:var(--dms-wing);bottom:0;height:var(--dms-foot);background:var(--dms-sheet-fill,var(--dms-page));
+  -webkit-backdrop-filter:var(--dms-sheet-blur,none);backdrop-filter:var(--dms-sheet-blur,none)}
 .dms-line{display:none}
 .dms-tab:focus-visible{box-shadow:inset 0 0 0 2px var(--dms-accent)}
 .dms-tab[data-cold=true] .dms-label{opacity:.72}
@@ -2199,6 +2203,10 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         //   box: `wing + stroke` wide (the tab's edge is at x = wing), `foot` tall (the side line stops there)
         // Each side is drawn in its own coordinates (no mirroring: a flipped box moves the side line
         // across its centre and lands it one column off the real one).
+        // Three fills cover the sheet and never overlap — the tab's body above the foot line (the sheet),
+        // the band between the two feet (the sill) and the two corners the feet turn out of — so a
+        // translucent paper colour composites exactly once everywhere. Overlapping them doubles the
+        // composite and a narrow darker line appears at every joint.
         const footOf = (grouped, side) => {
           const s = grouped ? 2 : 1;
           const wing = grouped ? 14 : 11;
@@ -2208,16 +2216,22 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const w = wing + s;
           if (side === 'r') {
             const x = s / 2; // the right side line's centre, half a stroke in from the tab's right edge
-            return { w, h: foot, d: `M${w} ${y}H${x + r}A${r} ${r} 0 0 1 ${x} ${y - r}V0` };
+            const d = `M${w} ${y}H${x + r}A${r} ${r} 0 0 1 ${x} ${y - r}V0`;
+            const corner = `M${s} 0H${x}V${y - r}A${r} ${r} 0 0 0 ${x + r} ${y}H${w}V${foot}H${s}Z`;
+            return { w, h: foot, d, fill: corner };
           }
           const x = wing + s / 2;
-          return { w, h: foot, d: `M0 ${y}H${x - r}A${r} ${r} 0 0 0 ${x} ${y - r}V0` };
+          const d = `M0 ${y}H${x - r}A${r} ${r} 0 0 1 ${x} ${y - r}V0`;
+          const corner = `M${wing} 0H${x}V${y - r}A${r} ${r} 0 0 1 ${x - r} ${y}H0V${foot}H${wing}Z`;
+          return { w, h: foot, d, fill: corner };
         };
         function Shoulder(p) {
           const f = footOf(!!p.grouped, p.side);
           return h('svg', { width: f.w, height: f.h, viewBox: `0 0 ${f.w} ${f.h}`, 'aria-hidden': true, focusable: 'false' },
             // the page fill is the tab's side of the curve: closed towards the tab's edge, never the frame
-            h('path', { key: 1, d: p.side === 'r' ? `${f.d}H0V${f.h}H${f.w}Z` : `${f.d}H${f.w}V${f.h}H0Z`, style: { fill: 'var(--dms-page)' } }),
+            // the same paint as the sheet, so the corner the foot encloses is the tab's own paper and not a
+            // lighter patch of a different colour (--dms-sheet-fill is a colour, not an image, for that reason)
+            h('path', { key: 1, d: f.fill, style: { fill: 'var(--dms-sheet-fill, var(--dms-page))' } }),
             h('path', { key: 2, d: f.d, style: { fill: 'none', stroke: 'var(--dms-o)', strokeWidth: 'var(--dms-ow)' } }));
         }
 
@@ -2285,8 +2299,9 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           }, h(Icon.close)),
           // the selected tab's sheet and its two feet live inside the tab, so they can never drift from it
           selected ? h('span', { className: 'dms-surface', 'data-grouped': inGroup ? '' : undefined, 'aria-hidden': true },
-            h(Shoulder, { key: 'l', side: 'l', grouped: !!inGroup }),
+            h('span', { key: 's', className: 'dms-sill' }),
             h('span', { key: 'c', className: 'dms-surface-c', 'data-dms-sheet': '' }),
+            h(Shoulder, { key: 'l', side: 'l', grouped: !!inGroup }),
             h(Shoulder, { key: 'r', side: 'r', grouped: !!inGroup })) : null);
         });
 
