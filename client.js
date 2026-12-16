@@ -521,9 +521,17 @@ window.__ModuleLoader__.load({
    .dms-tab: a background or an inset ring on the tab element itself is a rectangle, so its bottom edge
    and bottom corners show up beside the feet. A rim on the sheet must leave the bottom side out. */
 /* the tab's body, from its top down to the foot line (the feet own everything below it) */
+/* The paper is ONE element. Before it is shaped it is the tab's own rectangle (rounded top corners);
+   once the tab is measured it spans the whole surface — tab plus both wings — and a clip-path traces the
+   outline: up each side, round the top corners, and down into each foot along the centre of the curve.
+   Two abutting fills (a rectangle beside two corner pieces) leave a hairline wherever their antialiased
+   edges meet, and a translucent, blurred paper shows the backdrop through it; a single clipped box has
+   no such joint. The clip also bounds the backdrop blur, so neighbouring tabs are never frosted. */
 .dms-surface-c{position:absolute;inset:0 var(--dms-wing);background:var(--dms-sheet-fill,var(--dms-page));border-radius:var(--dms-R) var(--dms-R) 0 0;
   -webkit-backdrop-filter:var(--dms-sheet-blur,none);backdrop-filter:var(--dms-sheet-blur,none)}
+.dms-surface-c[data-shaped]{inset:0;border-radius:0}
 .dms-surface-c::before{content:"";position:absolute;inset:0 0 var(--dms-foot);border:var(--dms-ow) solid var(--dms-o);border-bottom:0;border-radius:var(--dms-R) var(--dms-R) 0 0}
+.dms-surface-c[data-shaped]::before{inset:0 var(--dms-wing) var(--dms-foot)}
 .dms-line{display:none}
 .dms-tab:focus-visible{box-shadow:inset 0 0 0 2px var(--dms-accent)}
 .dms-tab[data-cold=true] .dms-label{opacity:.72}
@@ -776,7 +784,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           return () => { for (const off of offs) off(); };
         }, 'multi-session: locale');
         // shown as data-version on the strip: which build is actually live, instead of guessing from the shape
-        const BUILD = '0.9.6';
+        const BUILD = '0.9.7';
         const tRaw = ctx.locale.bind(NS);
         const t = (key) => {
           const s = tRaw(key);
@@ -2216,27 +2224,56 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           if (side === 'r') {
             const x = s / 2; // the right side line's centre, half a stroke in from the tab's right edge
             const d = `M${w} ${y}H${x + r}A${r} ${r} 0 0 1 ${x} ${y - r}V0`;
-            const corner = `M${s} 0H${x}V${y - r}A${r} ${r} 0 0 0 ${x + r} ${y}H${w}V${foot}H${s}Z`;
-            return { w, h: foot, d, fill: corner };
+            return { w, h: foot, d };
           }
           // The arc's centre has to be (x - r, y - r): that is the only one of the two the endpoints allow
           // that leaves the rail horizontally and arrives at the side line vertically, i.e. that hugs the
           // tab. The other centre bulges outward and reads as a shelf a few pixels above the floor.
-          // Travelling from below the centre to right of it is a decreasing angle, hence sweep 0; the fill
-          // walks the same arc backwards, which flips the flag to 1.
+          // Travelling from below the centre to right of it is a decreasing angle, hence sweep 0.
           const x = wing + s / 2;
           const d = `M0 ${y}H${x - r}A${r} ${r} 0 0 0 ${x} ${y - r}V0`;
-          const corner = `M${wing} 0H${x}V${y - r}A${r} ${r} 0 0 1 ${x - r} ${y}H0V${foot}H${wing}Z`;
-          return { w, h: foot, d, fill: corner };
+          return { w, h: foot, d };
         };
+        // The paper outline, in the surface's own coordinates (width W = tab + 2 wings, height H):
+        // up the left side, round the two top corners, down the right side, and into each foot along the
+        // centre line of its curve (same centres and radii as the feet, so paper and stroke cannot part).
+        const paperPath = (W, H, grouped, R) => {
+          const s = grouped ? 2 : 1;
+          const wing = grouped ? 14 : 11;
+          const r = grouped ? 9 : 7;
+          const yA = H - s / 2;                 // rail centre line
+          const xl = wing + s / 2;              // left side line centre
+          const xr = W - wing - s / 2;          // right side line centre
+          const n = (v) => Math.round(v * 100) / 100;
+          return `M${n(xl - r)} ${n(H)}V${n(yA)}A${r} ${r} 0 0 0 ${n(xl)} ${n(yA - r)}H${wing}V${R}`
+            + `A${R} ${R} 0 0 1 ${wing + R} 0H${n(W - wing - R)}A${R} ${R} 0 0 1 ${n(W - wing)} ${R}`
+            + `V${n(yA - r)}H${n(xr)}A${r} ${r} 0 0 0 ${n(xr + r)} ${n(yA)}V${n(H)}Z`;
+        };
+        function Paper(p) {
+          const ref = useRef(null);
+          useLayoutEffect(() => {
+            const el = ref.current;
+            const box = el && el.parentElement;
+            if (!el || !box || typeof getComputedStyle !== 'function' || !('offsetWidth' in box)) return undefined;
+            const shape = () => {
+              const W = box.offsetWidth, H = box.offsetHeight;
+              if (!(W > 0 && H > 0)) return;
+              const R = parseFloat(getComputedStyle(el).getPropertyValue('--dms-R')) || (p.grouped ? 10 : 8);
+              el.style.clipPath = `path('${paperPath(W, H, !!p.grouped, R)}')`;
+              el.setAttribute('data-shaped', '');
+            };
+            shape();
+            if (typeof ResizeObserver !== 'function') return undefined;
+            const ro = new ResizeObserver(shape);
+            ro.observe(box);
+            return () => ro.disconnect();
+          }, [p.grouped]);
+          return h('span', { ref, className: 'dms-surface-c', 'data-dms-sheet': '' });
+        }
         function Shoulder(p) {
           const f = footOf(!!p.grouped, p.side);
           return h('svg', { width: f.w, height: f.h, viewBox: `0 0 ${f.w} ${f.h}`, 'aria-hidden': true, focusable: 'false' },
-            // the page fill is the tab's side of the curve: closed towards the tab's edge, never the frame
-            // the same paint as the sheet, so the corner the foot encloses is the tab's own paper and not a
-            // lighter patch of a different colour (--dms-sheet-fill is a colour, not an image, for that reason)
-            h('path', { key: 1, d: f.fill, style: { fill: 'var(--dms-sheet-fill, var(--dms-page))' } }),
-            h('path', { key: 2, d: f.d, style: { fill: 'none', stroke: 'var(--dms-o)', strokeWidth: 'var(--dms-ow)' } }));
+            h('path', { key: 1, d: f.d, style: { fill: 'none', stroke: 'var(--dms-o)', strokeWidth: 'var(--dms-ow)' } }));
         }
 
         const Tab = memo(function Tab(p) {
@@ -2303,7 +2340,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           }, h(Icon.close)),
           // the selected tab's sheet and its two feet live inside the tab, so they can never drift from it
           selected ? h('span', { className: 'dms-surface', 'data-grouped': inGroup ? '' : undefined, 'aria-hidden': true },
-            h('span', { key: 'c', className: 'dms-surface-c', 'data-dms-sheet': '' }),
+            h(Paper, { key: 'c', grouped: !!inGroup }),
             h(Shoulder, { key: 'l', side: 'l', grouped: !!inGroup }),
             h(Shoulder, { key: 'r', side: 'r', grouped: !!inGroup })) : null);
         });
