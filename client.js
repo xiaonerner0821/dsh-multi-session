@@ -778,6 +778,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           }
           return () => { for (const off of offs) off(); };
         }, 'multi-session: locale');
+        // shown as data-version on the strip: which build is actually live, instead of guessing from the shape
+        const BUILD = '0.9.5-dev';
         const tRaw = ctx.locale.bind(NS);
         const t = (key) => {
           const s = tRaw(key);
@@ -2220,11 +2222,14 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             const corner = `M${s} 0H${x}V${y - r}A${r} ${r} 0 0 0 ${x + r} ${y}H${w}V${foot}H${s}Z`;
             return { w, h: foot, d, fill: corner };
           }
+          // The arc's centre has to be (x - r, y - r): that is the only one of the two the endpoints allow
+          // that leaves the rail horizontally and arrives at the side line vertically, i.e. that hugs the
+          // tab. The other centre bulges outward and reads as a shelf a few pixels above the floor.
+          // Travelling from below the centre to right of it is a decreasing angle, hence sweep 0; the fill
+          // walks the same arc backwards, which flips the flag to 1.
           const x = wing + s / 2;
-          const d = `M0 ${y}H${x - r}A${r} ${r} 0 0 1 ${x} ${y - r}V0`;
-          // the arc is the stroke's own arc traced backwards, so its sweep flag flips (1 -> 0); with 1 it
-          // bulges the other way, and the corner the foot encloses stays empty
-          const corner = `M${wing} 0H${x}V${y - r}A${r} ${r} 0 0 0 ${x - r} ${y}H0V${foot}H${wing}Z`;
+          const d = `M0 ${y}H${x - r}A${r} ${r} 0 0 0 ${x} ${y - r}V0`;
+          const corner = `M${wing} 0H${x}V${y - r}A${r} ${r} 0 0 1 ${x - r} ${y}H0V${foot}H${wing}Z`;
           return { w, h: foot, d, fill: corner };
         };
         function Shoulder(p) {
@@ -3000,6 +3005,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               h(Sep, { key: 'os' }), h(Head, { key: 'oh' }, t('overflowHead')),
               h(MenuItem, { key: 'o-scroll', role: 'menuitemradio', checked: st.overflow !== 'shrink', label: t('overflowScroll'), onSelect: () => actions.setOverflow('scroll'), close }),
               h(MenuItem, { key: 'o-shrink', role: 'menuitemradio', checked: st.overflow === 'shrink', label: t('overflowShrink'), onSelect: () => actions.setOverflow('shrink'), close }),
+              // which build is live, so a problem report can name it without opening devtools
+              h(Sep, { key: 'vs' }), h(Head, { key: 'vh' }, `v${BUILD}`),
             );
             return items;
           };
@@ -3142,6 +3149,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
 
           return h('div', {
             ref: stripRef, className: 'dms-strip', 'data-host': host, 'data-placement': placement,
+            // which build is live: one glance in the inspector, instead of guessing from the shape on screen
+            'data-version': BUILD,
             'data-layout': host === 'leading' ? (st.layout === 'stacked' ? 'stacked' : 'top') : undefined,
             'data-overflow': st.overflow === 'shrink' ? 'shrink' : 'scroll', 'data-bands': multi ? '' : undefined,
             style: host === 'leading' ? { '--dms-bar': `${barH}px` } : undefined,
