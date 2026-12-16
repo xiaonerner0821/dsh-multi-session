@@ -521,12 +521,9 @@ window.__ModuleLoader__.load({
    .dms-tab: a background or an inset ring on the tab element itself is a rectangle, so its bottom edge
    and bottom corners show up beside the feet. A rim on the sheet must leave the bottom side out. */
 /* the tab's body, from its top down to the foot line (the feet own everything below it) */
-.dms-surface-c{position:absolute;inset:0 var(--dms-wing) var(--dms-foot);background:var(--dms-sheet-fill,var(--dms-page));border-radius:var(--dms-R) var(--dms-R) 0 0;
+.dms-surface-c{position:absolute;inset:0 var(--dms-wing);background:var(--dms-sheet-fill,var(--dms-page));border-radius:var(--dms-R) var(--dms-R) 0 0;
   -webkit-backdrop-filter:var(--dms-sheet-blur,none);backdrop-filter:var(--dms-sheet-blur,none)}
-.dms-surface-c::before{content:"";position:absolute;inset:0;border:var(--dms-ow) solid var(--dms-o);border-bottom:0;border-radius:var(--dms-R) var(--dms-R) 0 0}
-/* the band between the two feet, same paper as the sheet and same height as the feet */
-.dms-sill{position:absolute;left:var(--dms-wing);right:var(--dms-wing);bottom:0;height:var(--dms-foot);background:var(--dms-sheet-fill,var(--dms-page));
-  -webkit-backdrop-filter:var(--dms-sheet-blur,none);backdrop-filter:var(--dms-sheet-blur,none)}
+.dms-surface-c::before{content:"";position:absolute;inset:0 0 var(--dms-foot);border:var(--dms-ow) solid var(--dms-o);border-bottom:0;border-radius:var(--dms-R) var(--dms-R) 0 0}
 .dms-line{display:none}
 .dms-tab:focus-visible{box-shadow:inset 0 0 0 2px var(--dms-accent)}
 .dms-tab[data-cold=true] .dms-label{opacity:.72}
@@ -779,7 +776,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           return () => { for (const off of offs) off(); };
         }, 'multi-session: locale');
         // shown as data-version on the strip: which build is actually live, instead of guessing from the shape
-        const BUILD = '0.9.5';
+        const BUILD = '0.9.6';
         const tRaw = ctx.locale.bind(NS);
         const t = (key) => {
           const s = tRaw(key);
@@ -2205,10 +2202,10 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         //   box: `wing + stroke` wide (the tab's edge is at x = wing), `foot` tall (the side line stops there)
         // Each side is drawn in its own coordinates (no mirroring: a flipped box moves the side line
         // across its centre and lands it one column off the real one).
-        // Three fills cover the sheet and never overlap — the tab's body above the foot line (the sheet),
-        // the band between the two feet (the sill) and the two corners the feet turn out of — so a
-        // translucent paper colour composites exactly once everywhere. Overlapping them doubles the
-        // composite and a narrow darker line appears at every joint.
+        // The paper is one box (the sheet, down to the floor) plus the two corners the feet turn out of.
+        // The corner fills stop exactly at the tab's edge, so no two of them overlap: a translucent paper
+        // colour then composites once everywhere. Splitting the box into a body and a band instead leaves a
+        // seam, because each part's backdrop-filter sees a different piece of what is behind it.
         const footOf = (grouped, side) => {
           const s = grouped ? 2 : 1;
           const wing = grouped ? 14 : 11;
@@ -2306,7 +2303,6 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           }, h(Icon.close)),
           // the selected tab's sheet and its two feet live inside the tab, so they can never drift from it
           selected ? h('span', { className: 'dms-surface', 'data-grouped': inGroup ? '' : undefined, 'aria-hidden': true },
-            h('span', { key: 's', className: 'dms-sill' }),
             h('span', { key: 'c', className: 'dms-surface-c', 'data-dms-sheet': '' }),
             h(Shoulder, { key: 'l', side: 'l', grouped: !!inGroup }),
             h(Shoulder, { key: 'r', side: 'r', grouped: !!inGroup })) : null);
