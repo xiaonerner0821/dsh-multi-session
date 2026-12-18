@@ -2410,6 +2410,10 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           });
         }
 
+        // Switching Session remounts the tab bar, and a fresh strip starts scrolled to the left. Keep the
+        // last horizontal scroll per host so the new strip starts where the old one was; revealing the
+        // newly selected tab then scrolls only as far as that tab needs, not to the start of its Workspace.
+        const stripScroll = new Map();
         function TabBar({ host, list, statusMap, panelNull, placement, hasTitlebar }) {
           const st = useStoreState();
           const warmMap = useCell(warm);
@@ -2634,18 +2638,31 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             syncCuts();
             const sc = scrollRef.current;
             if (sc) {
+              stripScroll.set(host, sc.scrollLeft);
               const f = [];
               if (sc.scrollLeft > 2) f.push('l');
               if (sc.scrollLeft + sc.clientWidth < sc.scrollWidth - 2) f.push('r');
               const v = f.join(' ');
               if ((sc.getAttribute('data-fade') || '') !== v) { if (v) sc.setAttribute('data-fade', v); else sc.removeAttribute('data-fade'); }
             }
-          }, []);
+          }, [host]);
           const layoutKey = `${shown.join('|')}#${st.pinned.join('|')}#${renaming || ''}#${gRenaming || ''}#${JSON.stringify(st.groups)}#${Object.keys(overrides).length}`;
+          // Restore the strip's position before anything is revealed, so a remount does not start from the left.
+          useLayoutEffect(() => {
+            const sc = scrollRef.current;
+            const kept = stripScroll.get(host);
+            if (sc && kept > 0 && Math.abs(sc.scrollLeft - kept) > 0.5) sc.scrollLeft = kept;
+          }, [host]);
           useLayoutEffect(() => { syncGeometry(); }, [syncGeometry, layoutKey]);
           useEffect(() => {
             const el = activeId && tabsRef.current ? tabsRef.current.querySelector(`[data-id="${cssEscape(activeId)}"]`) : null;
-            if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            const sc = scrollRef.current;
+            if (!el || !sc) return;
+            // The smallest move that brings the selected tab fully into view; its Workspace may stay cropped.
+            const v = sc.getBoundingClientRect();
+            const r = el.getBoundingClientRect();
+            if (r.left < v.left) sc.scrollLeft -= v.left - r.left;
+            else if (r.right > v.right) sc.scrollLeft += r.right - v.right;
           }, [activeId]);
           useEffect(() => {
             if (typeof ResizeObserver !== 'function') return undefined;
