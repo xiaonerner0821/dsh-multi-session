@@ -2708,6 +2708,37 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             if (er.top < lr.top) box.scrollTop -= lr.top - er.top;
             else if (er.bottom > lr.bottom) box.scrollTop += er.bottom - lr.bottom;
           }, [reveal]);
+          // Hovering a row selects it, which also folds the row that was open before. When that row sits
+          // above, folding it pulls everything below upward, so the hovered row would slide away from the
+          // pointer (and the pointer would land on, and open, the next row). Keep the hovered row's top
+          // exactly where it was: it opens downward in place.
+          const hoverAnchor = useRef(null);
+          // where the pointer was when a hover opened a row: content moving under a still pointer is not a
+          // new hover, so rows it slides over are not opened until the pointer itself moves
+          const stillAt = useRef(null);
+          const hoverRow = (i, e) => {
+            if (i === at) return;
+            const s = stillAt.current;
+            if (s && e && e.clientX === s.x && e.clientY === s.y) return;
+            const r = e && e.currentTarget && e.currentTarget.getBoundingClientRect ? e.currentTarget.getBoundingClientRect() : null;
+            hoverAnchor.current = r ? { i, top: r.top } : null;
+            stillAt.current = e && typeof e.clientX === 'number' ? { x: e.clientX, y: e.clientY } : null;
+            setSel(i);
+          };
+          const onPanelMove = (e) => {
+            const s = stillAt.current;
+            if (s && (e.clientX !== s.x || e.clientY !== s.y)) stillAt.current = null;
+          };
+          useLayoutEffect(() => {
+            const a = hoverAnchor.current;
+            hoverAnchor.current = null;
+            if (!a || a.i !== at || !boxRef.current) return;
+            const list = boxRef.current.querySelector('.dms-snap-l');
+            const el = boxRef.current.querySelector('[data-sel]');
+            if (!list || !el) return;
+            const delta = el.getBoundingClientRect().top - a.top;
+            if (delta) list.scrollTop += delta;
+          }, [at]);
           const startRename = (id, name) => { setRenaming(id); setDraft(name || ''); };
           const commitRename = () => { if (renaming) snapActions.rename(renaming, draft); setRenaming(null); };
           const restore = (sn, append) => snapActions.restore(sn.id, append ? 'append' : 'replace');
@@ -2750,7 +2781,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               key: sn.id, className: 'dms-snap-i', role: 'option', 'aria-selected': isSel,
               'data-sel': isSel ? '' : undefined, 'data-kind': sn.kind,
               title: tr('snapHint'),
-              onMouseEnter: () => setSel(i),
+              onMouseEnter: (e) => hoverRow(i, e),
               onClick: (e) => { if (renaming !== sn.id) restore(sn, e.shiftKey); },
             },
             h('div', { className: 'dms-snap-r1' },
@@ -2807,7 +2838,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           return h('div', {
             ref: boxRef, className: 'dms-menu dms-snap', role: 'dialog', 'aria-label': tr('snapTitle'), tabIndex: -1,
             style: shownH != null ? { height: shownH + 'px' } : undefined,
-            onKeyDown, onContextMenu: (e) => e.preventDefault(),
+            onKeyDown, onMouseMove: onPanelMove, onContextMenu: (e) => e.preventDefault(),
           },
           h('div', { className: 'dms-snap-h' },
             h('span', { className: 'dms-snap-badge', 'aria-hidden': true }, h(Icon.snap)),
