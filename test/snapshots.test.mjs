@@ -149,4 +149,38 @@ const noteButton = (p) => walk(p.node('dms-note').props.children).find((n) => n.
   check('7 a lone blank draft is not recorded', snaps(p).auto.length, 0);
 }
 
+// 8. The panel height: fits the content by default, can be dragged taller or shorter, remembers it, and a
+//    double-click on the grip goes back to automatic.
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'b1'] });
+  openPanel(p);
+  check('8 no fixed height by default', p.node('dms-snap').props.style, undefined);
+  const grip = p.node('dms-snap-grip');
+  check('8 grip is a focusable separator', [!!grip, grip.props.role, grip.props['aria-orientation'], grip.props.tabIndex], [true, 'separator', 'horizontal', 0]);
+  grip.props.onPointerDown({ button: 0, preventDefault() {}, clientY: 100, currentTarget: { setPointerCapture() {} }, pointerId: 1 });
+  grip.props.onPointerMove({ clientY: 220 });
+  grip.props.onPointerUp({});
+  p.advance(300);
+  check('8 dragging down stores the taller height', p.prefs().snapHeight, 600);
+  check('8 and the panel uses it', p.node('dms-snap').props.style, { height: '600px' });
+  // a stored height survives a reload
+  const q = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'b1'], prefs: { snapHeight: 740 } });
+  openPanel(q);
+  check('8 a stored height is restored', q.node('dms-snap').props.style, { height: '740px' });
+  // the grip clamps to its limits, and double-click resets to fit the content
+  const g2 = q.node('dms-snap-grip');
+  g2.props.onPointerDown({ button: 0, preventDefault() {}, clientY: 100, currentTarget: { setPointerCapture() {} }, pointerId: 1 });
+  g2.props.onPointerMove({ clientY: 1500 });
+  g2.props.onPointerUp({});
+  q.advance(300);
+  check('8 the height is capped at its maximum', q.prefs().snapHeight, 900);
+  q.node('dms-snap-grip').props.onKeyDown({ key: 'ArrowDown', preventDefault() {}, stopPropagation() {} });
+  q.advance(300);
+  check('8 a keyboard step lowers it', q.prefs().snapHeight < 900, true);
+  q.node('dms-snap-grip').props.onDoubleClick({ preventDefault() {}, stopPropagation() {} });
+  q.advance(300);
+  check('8 double-click resets to automatic', q.prefs().snapHeight, null);
+  check('8 and no fixed height remains', q.node('dms-snap').props.style, undefined);
+}
+
 report();
