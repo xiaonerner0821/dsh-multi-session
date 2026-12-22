@@ -1892,6 +1892,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         // ran pagehide. Everything lives in localStorage, shared by every page of this browser profile.
         const snapCell = createCell(readSnaps());
         const snapOpen = createCell(false);   // the snapshot panel is open
+        const snapSel = createCell(-1);       // the version shown unfolded in the panel; -1 = every version folded
         const snapNote = createCell(null);    // { kind: 'restored' | 'saved' | 'offer' | 'empty', ... } — the corner pill
         const snapUndo = { backup: null };
         const snapTitleOf = (id, list) => {
@@ -1974,7 +1975,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           return zh ? `${d.getMonth() + 1}月${d.getDate()}日 ${hm}` : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${hm}`;
         };
         const snapActions = {
-          open() { stackCell.set(false); snapOpen.set(true); },
+          open() { stackCell.set(false); snapSel.set(-1); snapOpen.set(true); },
           close() { snapOpen.set(false); },
           toggle() { if (snapOpen.get()) snapOpen.set(false); else snapActions.open(); },
           /** Save without opening the panel (menu, Alt+Shift+S): the corner pill confirms it. */
@@ -2628,7 +2629,9 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         // A row restores on click (Shift adds instead of replacing); the selected row unfolds into its tab list.
         function SnapPanel({ snaps, list, st, tr }) {
           const boxRef = useRef(null);
-          const [sel, setSel] = useState(0);
+          // every version starts folded; hovering (or ↑/↓) unfolds one at a time
+          const sel = useCell(snapSel);
+          const setSel = (v) => snapSel.set(v);
           const [renaming, setRenaming] = useState(null);
           const [draft, setDraft] = useState('');
           // panel height: null = fit the content (up to the viewport), otherwise the height the user dragged to

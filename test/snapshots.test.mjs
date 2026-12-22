@@ -183,4 +183,22 @@ const noteButton = (p) => walk(p.node('dms-note').props.children).find((n) => n.
   check('8 and no fixed height remains', q.node('dms-snap').props.style, undefined);
 }
 
+// 9. Every version starts folded when the panel opens; hovering one unfolds just that one.
+{
+  const snapA = { id: 'sa', kind: 'saved', name: 'A', at: 2, from: 2, page: 'old', reason: 'manual',
+    tabs: [{ id: 'a1', title: 'A 一', ws: 'w:wA', wsTitle: '工作区A' }], pinned: [], groups: [], groupOf: {}, current: 'a1' };
+  const snapB = { ...snapA, id: 'sb', name: 'B', tabs: [{ id: 'b1', title: 'B 一', ws: 'w:wB', wsTitle: '工作区B' }], current: 'b1' };
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1'], local: { [KEY]: { saved: [snapA, snapB], auto: [] } } });
+  openPanel(p);
+  check('9 nothing is unfolded when the panel opens', [p.nodes('dms-snap-x').length, p.nodes('dms-snap-i').filter((n) => n.props['data-sel'] !== undefined).length], [0, 0]);
+  const second = p.nodes('dms-snap-i')[1];
+  second.props.onMouseEnter({ clientX: 10, clientY: 20, currentTarget: { getBoundingClientRect: () => ({ top: 20 }) } });
+  check('9 hovering unfolds that version only', p.nodes('dms-snap-i').map((n) => n.props['data-sel'] !== undefined), [false, true]);
+  check('9 and shows its tabs', p.nodes('dms-snap-t').map((n) => p.textOf(n)), ['B 一']);
+  // closing and opening again folds everything back
+  p.clickNode(p.nodes('dms-btn').find((b) => b.props['data-snap-toggle'] !== undefined));
+  openPanel(p);
+  check('9 reopening folds every version again', p.nodes('dms-snap-x').length, 0);
+}
+
 report();
