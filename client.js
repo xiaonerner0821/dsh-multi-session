@@ -889,7 +889,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
 .dms-snap-save:hover{filter:brightness(1.06);transform:translateY(-1px)}
 .dms-snap-save:active{filter:brightness(.97);transform:translateY(0)}
 .dms-snap-save:focus-visible{outline:2px solid var(--dms-accent);outline-offset:2px}
-.dms-snap-l{flex:1 1 auto;min-height:0;overflow:auto;padding:2px 10px 4px;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dsw-alias-label-primary) 20%,transparent) transparent}
+.dms-snap-l{flex:1 1 auto;min-height:0;overflow:auto;overflow-anchor:none;padding:2px 10px 4px;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dsw-alias-label-primary) 20%,transparent) transparent}
 .dms-snap-l::-webkit-scrollbar{width:10px}
 .dms-snap-l::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 18%,transparent);background-clip:content-box}
 .dms-snap-sec{display:flex;align-items:center;gap:6px;padding:14px 4px 7px;font-size:10.5px;letter-spacing:.08em;color:var(--dsw-alias-label-caption)}
@@ -2693,28 +2693,34 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             window.addEventListener('pointerdown', down, true);
             return () => window.removeEventListener('pointerdown', down, true);
           }, []);
-          // Only keyboard selection reveals the row. Hovering a row also selects it, but its details grow
-          // downward: scrolling there would chase the "Keep / Delete" buttons and jump the list under the pointer.
-          const revealSel = useRef(false);
+          // Only keyboard selection reveals the row, and it scrolls the list itself (never the page). Hovering
+          // a row also selects it, but its details simply open downward in place: the list keeps its scroll
+          // position (and CSS scroll anchoring is off, so the browser cannot slide the view either).
+          const [reveal, setReveal] = useState(0);
+          const revealRow = () => setReveal((n) => n + 1);
           useEffect(() => {
-            if (!revealSel.current) return;
-            revealSel.current = false;
-            const el = boxRef.current && boxRef.current.querySelector('[data-sel]');
-            if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
-          }, [at]);
+            if (!reveal || !boxRef.current) return;
+            const box = boxRef.current.querySelector('.dms-snap-l');
+            const el = boxRef.current.querySelector('[data-sel]');
+            if (!box || !el) return;
+            const lr = box.getBoundingClientRect();
+            const er = el.getBoundingClientRect();
+            if (er.top < lr.top) box.scrollTop -= lr.top - er.top;
+            else if (er.bottom > lr.bottom) box.scrollTop += er.bottom - lr.bottom;
+          }, [reveal]);
           const startRename = (id, name) => { setRenaming(id); setDraft(name || ''); };
           const commitRename = () => { if (renaming) snapActions.rename(renaming, draft); setRenaming(null); };
           const restore = (sn, append) => snapActions.restore(sn.id, append ? 'append' : 'replace');
           const saveNow = () => {
             const id = snapActions.save();
             const sn = id ? findSnap(id) : null;
-            if (sn) { revealSel.current = true; setSel(0); startRename(id, sn.name); }
+            if (sn) { setSel(0); revealRow(); startRename(id, sn.name); }
           };
           const onKeyDown = (e) => {
             if (e.target && e.target.tagName === 'INPUT') return;
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); snapActions.close(); return; }
-            if (e.key === 'ArrowDown') { e.preventDefault(); revealSel.current = true; setSel(Math.min(rows.length - 1, at + 1)); return; }
-            if (e.key === 'ArrowUp') { e.preventDefault(); revealSel.current = true; setSel(Math.max(0, at - 1)); return; }
+            if (e.key === 'ArrowDown') { e.preventDefault(); setSel(Math.min(rows.length - 1, at + 1)); revealRow(); return; }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setSel(Math.max(0, at - 1)); revealRow(); return; }
             const sn = rows[at];
             if (!sn) return;
             if (e.key === 'Enter') { e.preventDefault(); restore(sn, e.shiftKey); return; }
