@@ -2693,7 +2693,12 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             window.addEventListener('pointerdown', down, true);
             return () => window.removeEventListener('pointerdown', down, true);
           }, []);
+          // Only keyboard selection reveals the row. Hovering a row also selects it, but its details grow
+          // downward: scrolling there would chase the "Keep / Delete" buttons and jump the list under the pointer.
+          const revealSel = useRef(false);
           useEffect(() => {
+            if (!revealSel.current) return;
+            revealSel.current = false;
             const el = boxRef.current && boxRef.current.querySelector('[data-sel]');
             if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
           }, [at]);
@@ -2703,13 +2708,13 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const saveNow = () => {
             const id = snapActions.save();
             const sn = id ? findSnap(id) : null;
-            if (sn) { setSel(0); startRename(id, sn.name); }
+            if (sn) { revealSel.current = true; setSel(0); startRename(id, sn.name); }
           };
           const onKeyDown = (e) => {
             if (e.target && e.target.tagName === 'INPUT') return;
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); snapActions.close(); return; }
-            if (e.key === 'ArrowDown') { e.preventDefault(); setSel(Math.min(rows.length - 1, at + 1)); return; }
-            if (e.key === 'ArrowUp') { e.preventDefault(); setSel(Math.max(0, at - 1)); return; }
+            if (e.key === 'ArrowDown') { e.preventDefault(); revealSel.current = true; setSel(Math.min(rows.length - 1, at + 1)); return; }
+            if (e.key === 'ArrowUp') { e.preventDefault(); revealSel.current = true; setSel(Math.max(0, at - 1)); return; }
             const sn = rows[at];
             if (!sn) return;
             if (e.key === 'Enter') { e.preventDefault(); restore(sn, e.shiftKey); return; }
