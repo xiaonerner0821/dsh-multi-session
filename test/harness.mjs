@@ -20,7 +20,7 @@ const React = {
  * A page with a session catalog. `connect` scripts what connectWorkspace does; `onStart` what
  * startSession does. Rows may carry `ws` (Workspace id, default `w1`) and `cwd`.
  */
-export function makePage({ sessions, current, tabs, groups, groupOf, connect = 'ok', blankId = 'blank1', onStart = () => {}, status = {}, prefs }) {
+export function makePage({ sessions, current, tabs, groups, groupOf, connect = 'ok', blankId = 'blank1', onStart = () => {}, status = {}, prefs, local = {} }) {
   const timers = [];
   const page = { now: 1_000_000, started: 0, connected: 0, opened: [], rows: sessions.map((r) => ({ ...r })), current };
   const byId = () => Object.fromEntries(page.rows.map((r) => [r.id, { id: r.id, title: r.title || '', blank: !!r.blank, cwd: r.cwd, running: false, retainedBy: r.id === page.current ? { mainView: 1 } : {}, updatedAt: 0 }]));
@@ -33,9 +33,11 @@ export function makePage({ sessions, current, tabs, groups, groupOf, connect = '
     page.now += ms;
     for (const t of timers.splice(0)) { if (t.at <= page.now) t.fn(); else timers.push(t); }
   };
-  const session = new Map([[TABS, JSON.stringify({ tabs, pinned: [], seen: {}, current, groups: groups || [], groupOf: groupOf || {} })]]);
+  // `tabs: null` models a page with no sessionStorage of its own (a new window, a browser restart)
+  const session = new Map(tabs === null ? [] : [[TABS, JSON.stringify({ tabs, pinned: [], seen: {}, current, groups: groups || [], groupOf: groupOf || {} })]]);
   const shared = new Map();
   if (prefs) shared.set('dsh-multi-session.prefs.v3', JSON.stringify(prefs));
+  for (const [k, v] of Object.entries(local)) shared.set(k, typeof v === 'string' ? v : JSON.stringify(v));
   const window = {
     localStorage: storage(shared), sessionStorage: storage(session),
     addEventListener() {}, removeEventListener() {},
@@ -86,6 +88,7 @@ export function makePage({ sessions, current, tabs, groups, groupOf, connect = '
   page.tabs = () => { page.advance(200); return JSON.parse(session.get(TABS)).tabs; }; // store writes coalesce for 120 ms
   page.state = () => { page.advance(200); return JSON.parse(session.get(TABS)); };
   page.prefs = () => { page.advance(200); const raw = shared.get('dsh-multi-session.prefs.v3'); return raw ? JSON.parse(raw) : {}; };
+  page.local = (key) => { const raw = shared.get(key); return raw ? JSON.parse(raw) : null; };
   const seat = seats['conversation.header.leading'];
   // Render the whole strip the way the host does, so a render-path regression fails here too.
   page.render = () => seat({ useSessions: (s) => s(page.list()), useSessionStatus: (s) => s(statusMap()), usePanelInfo: (s) => s({ activePanelId: null }) });
