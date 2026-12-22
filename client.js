@@ -628,8 +628,11 @@ window.__ModuleLoader__.load({
 .dms-surface-c{position:absolute;inset:0 var(--dms-wing);background:var(--dms-sheet-fill,var(--dms-page));border-radius:var(--dms-R) var(--dms-R) 0 0;
   -webkit-backdrop-filter:var(--dms-sheet-blur,none);backdrop-filter:var(--dms-sheet-blur,none)}
 .dms-surface-c[data-shaped]{inset:0;border-radius:0}
-.dms-surface-c::before{content:"";position:absolute;inset:0 0 var(--dms-foot);border:var(--dms-ow) solid var(--dms-o);border-bottom:0;border-radius:var(--dms-R) var(--dms-R) 0 0}
-.dms-surface-c[data-shaped]::before{inset:0 var(--dms-wing) var(--dms-foot)}
+/* The outline (both sides and the rounded top) is drawn on the surface, outside the paper's clip-path.
+   Drawn inside it, the clip cut the outer half pixel off the antialiased top corners again, so the
+   corners read thinner than the straight top and the feet — most visibly on a fractional display scale
+   (the Desktop app). Same geometry as before: from wing to wing, top down to the foot line. */
+.dms-surface::after{content:"";position:absolute;inset:0 var(--dms-wing) var(--dms-foot);z-index:1;border:var(--dms-ow) solid var(--dms-o);border-bottom:0;border-radius:var(--dms-R) var(--dms-R) 0 0;pointer-events:none}
 .dms-line{display:none}
 .dms-tab:focus-visible{box-shadow:inset 0 0 0 2px var(--dms-accent)}
 .dms-tab[data-cold=true] .dms-label{opacity:.72}
