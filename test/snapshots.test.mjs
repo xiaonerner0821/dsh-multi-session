@@ -27,28 +27,33 @@ const noteButton = (p) => walk(p.node('dms-note').props.children).find((n) => n.
   check('1 it keeps the order', idsOf(auto[0]), ['a1', 'a2', 'b1']);
   check('1 it keeps titles and workspaces', auto[0].tabs.map((x) => `${x.title}@${x.wsTitle}`), ['A 一@工作区A', 'A 二@工作区A', 'B 一@工作区B']);
   check('1 it remembers the current tab', auto[0].current, 'a1');
-  // a small change soon after updates that entry instead of piling up versions
+  // a change to the strip records a new version at once; switching the current tab does not
   p.clickClose('a2');
   p.advance(3000);
-  check('1 still one entry after a small change', snaps(p).auto.length, 1);
-  check('1 which follows the strip', idsOf(snaps(p).auto[0]), ['a1', 'b1']);
+  check('1 a change records a new version', snaps(p).auto.map(idsOf), [['a1', 'b1'], ['a1', 'a2', 'b1']]);
+  p.show('b1');
+  p.advance(3000);
+  check('1 switching the current tab records nothing', snaps(p).auto.length, 2);
+  check('1 but the newest version remembers it', snaps(p).auto[0].current, 'b1');
 }
 
-// 2. Ten minutes later a change starts a new version; losing several tabs at once does too.
+// 2. Every change is its own version: closing, adding, moving; waiting alone records nothing.
 {
   const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1', 'b2'] });
   p.advance(3000);
-  p.advance(11 * 60 * 1000);
+  check('2 first version recorded', snaps(p).auto.length, 1);
   p.clickClose('b2');
   p.advance(3000);
-  check('2 a new version after ten minutes', snaps(p).auto.map(idsOf), [['a1', 'a2', 'b1'], ['a1', 'a2', 'b1', 'b2']]);
+  check('2 closing a tab records a new version', snaps(p).auto.map(idsOf), [['a1', 'a2', 'b1'], ['a1', 'a2', 'b1', 'b2']]);
+  p.advance(11 * 60 * 1000);
+  check('2 waiting records nothing', snaps(p).auto.length, 2);
 }
 {
   const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1', 'b2'] });
   p.advance(3000);
   for (const id of ['a2', 'b1', 'b2']) p.clickClose(id);
   p.advance(3000);
-  check('2 a big shrink keeps the larger strip', snaps(p).auto.map((s) => s.tabs.length), [1, 4]);
+  check('2 closing several tabs in a burst is one version', snaps(p).auto.map((s) => s.tabs.length), [1, 4]);
 }
 
 // 3. The panel saves the current tabs, and a click on a snapshot puts them back (with undo).
@@ -62,6 +67,11 @@ const noteButton = (p) => walk(p.node('dms-note').props.children).find((n) => n.
   check('3 saved one snapshot', saved.length, 1);
   check('3 with a default name', typeof saved[0].name === 'string' && saved[0].name.length > 0, true);
   check('3 saved order', idsOf(saved[0]), ['a1', 'a2', 'b1']);
+  // the selected version shows one block per workspace, each with its tabs under it (nothing cut off)
+  openPanel(p);
+  check('3 expanded version has workspace blocks', p.nodes('dms-snap-ws').length, 2);
+  check('3 workspace headings and counts', p.nodes('dms-snap-wsh').map((n) => p.textOf(n)), ['工作区A2', '工作区B1']);
+  check('3 every tab of every workspace is listed', p.nodes('dms-snap-t').map((n) => p.textOf(n)), ['A 一', 'A 二', 'B 一']);
   // change the strip, then restore the saved snapshot
   p.clickClose('a2');
   p.clickClose('b1');
@@ -70,7 +80,7 @@ const noteButton = (p) => walk(p.node('dms-note').props.children).find((n) => n.
   const row = p.nodes('dms-snap-i').find((n) => n.props['data-kind'] === 'saved');
   row.props.onClick(ev());
   check('3 restored the saved strip', p.tabs(), ['a1', 'a2', 'b1']);
-  check('3 the strip before it is kept', snaps(p).auto.some((s) => s.reason === 'restore' && idsOf(s).join() === 'a1'), true);
+  check('3 the strip before it is kept', snaps(p).auto.some((s) => idsOf(s).join() === 'a1'), true);
   const pill = p.node('dms-note');
   check('3 a pill confirms it', pill && pill.props['data-kind'], 'restored');
   p.clickNode(noteButton(p));

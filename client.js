@@ -21,8 +21,7 @@ window.__ModuleLoader__.load({
     // tab snapshots: named saves plus an automatic timeline, shared by every page of this browser profile
     const SNAPS_KEY = 'dsh-multi-session.snapshots.v1';
     const MAX_SAVED = 30;
-    const MAX_AUTO = 20;
-    const AUTO_EVERY_MS = 10 * 60 * 1000;   // a page's newest automatic entry follows it; a new one starts after this
+    const MAX_AUTO = 50;
     const SNAP_DEBOUNCE_MS = 2500;
     const OFFER_DELAY_MS = 4000;            // let the catalog load before offering the last strip back
     const OFFER_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -100,11 +99,11 @@ window.__ModuleLoader__.load({
       groupClose: 'Close group', groupNewTab: 'New tab in group', groupUnnamed: 'Group', groupTabs: 'tabs',
       groupMoveLeft: 'Move group left', groupMoveRight: 'Move group right', groupHint: 'Drag a tab onto another tab to group them',
       snapTitle: 'Tab snapshots', snapButton: 'save and restore every open tab',
-      snapSave: 'Save current tabs', snapSaved: 'Saved', snapAuto: 'Recorded automatically',
-      snapAutoHint: 'Follows your tabs as they change; a new version every 10 minutes and whenever a page closes. Keeps the last 20.',
+      snapSave: 'Save all tabs', snapSaved: 'Saved', snapAuto: 'Recorded automatically',
+      snapAutoHint: 'Every change to the tabs (new, closed, moved, grouped…) records a version; keeps the latest 50.',
       snapEmptySaved: 'Nothing saved yet. Save the tabs open now to bring them all back later in one click.',
       snapEmptyAuto: 'Nothing recorded yet',
-      snapTabsN: '{n} tabs', snapOffN: '{n} unavailable', snapOff: 'unavailable', snapMore: '{n} more…',
+      snapTabsN: '{n} tabs', snapWsN: '{n} workspaces', snapOffN: '{n} unavailable', snapOff: 'unavailable',
       snapReplace: 'Replace current tabs', snapAppend: 'Add to current tabs', snapDelete: 'Delete', snapKeep: 'Keep',
       snapKeepHint: 'Move to Saved so it never expires',
       snapSame: 'same as now', snapReasonClose: 'page closed', snapReasonRestore: 'before restoring', snapThisPage: 'this page',
@@ -112,7 +111,7 @@ window.__ModuleLoader__.load({
       snapRestored: 'Restored “{name}”', snapAppended: 'Added the tabs of “{name}”', snapNoted: 'Saved as “{name}”',
       snapNothing: 'There are no tabs to save', snapGone: 'None of these sessions are available right now',
       snapOffer: 'Restore the {n} tabs from last time?', snapOfferGo: 'Restore', snapOfferView: 'Snapshots', snapView: 'View',
-      snapSaveMenu: 'Save tabs as a snapshot', snapOpenMenu: 'Tab snapshots…', snapNamePh: 'Snapshot name',
+      snapSaveMenu: 'Save all open tabs as a snapshot', snapOpenMenu: 'Tab snapshots…', snapNamePh: 'Snapshot name',
     };
     const ZH = {
       tablist: '已打开的会话', newSession: '新会话', untitled: '未命名会话', newTab: '新建会话标签',
@@ -153,11 +152,11 @@ window.__ModuleLoader__.load({
       groupClose: '关闭分组', groupNewTab: '在分组中新建标签', groupUnnamed: '分组', groupTabs: '个标签',
       groupMoveLeft: '分组左移', groupMoveRight: '分组右移', groupHint: '把一个标签拖到另一个标签上即可组成分组',
       snapTitle: '标签快照', snapButton: '保存与恢复全部标签',
-      snapSave: '保存当前标签', snapSaved: '已保存', snapAuto: '自动记录',
-      snapAutoHint: '跟随标签变化自动更新，每 10 分钟新起一版，关闭页面时也会记一版，最多保留 20 条',
+      snapSave: '保存全部标签', snapSaved: '已保存', snapAuto: '自动记录',
+      snapAutoHint: '每次标签变化（新建、关闭、移动、分组等）都会记一版，最多保留 50 条',
       snapEmptySaved: '还没有保存过。把现在打开的标签存一份，以后一键全部恢复。',
       snapEmptyAuto: '暂无自动记录',
-      snapTabsN: '{n} 个标签', snapOffN: '{n} 个暂不可用', snapOff: '暂不可用', snapMore: '还有 {n} 个…',
+      snapTabsN: '{n} 个标签', snapWsN: '{n} 个工作区', snapOffN: '{n} 个暂不可用', snapOff: '暂不可用',
       snapReplace: '替换当前标签', snapAppend: '追加到当前', snapDelete: '删除', snapKeep: '保留',
       snapKeepHint: '移到“已保存”，不再自动过期',
       snapSame: '与当前相同', snapReasonClose: '关闭页面时', snapReasonRestore: '恢复前', snapThisPage: '本页',
@@ -165,7 +164,7 @@ window.__ModuleLoader__.load({
       snapRestored: '已恢复「{name}」', snapAppended: '已追加「{name}」的标签', snapNoted: '已保存为「{name}」',
       snapNothing: '没有可保存的标签', snapGone: '这个快照里的会话暂时都不可用',
       snapOffer: '恢复上次的 {n} 个标签？', snapOfferGo: '恢复', snapOfferView: '查看快照', snapView: '查看',
-      snapSaveMenu: '保存当前标签为快照', snapOpenMenu: '标签快照…', snapNamePh: '快照名称',
+      snapSaveMenu: '保存全部标签为快照', snapOpenMenu: '标签快照…', snapNamePh: '快照名称',
     };
     // group colours: hues spread around the wheel, each readable as a chip
     // fill with white text and as a thin underline on light and dark pages
@@ -309,8 +308,6 @@ window.__ModuleLoader__.load({
         return `${x.id}${pinned.has(x.id) ? '^' : ''}${g ? `@${gname.get(g) || g}` : ''}`;
       }).join('|');
     }
-    // losing several tabs at once is worth a version of its own, so the larger strip stays recoverable
-    const bigShrink = (prev, next) => next.tabs.length <= prev.tabs.length - 3 || (prev.tabs.length >= 4 && next.tabs.length * 2 <= prev.tabs.length);
 
     // other pages that have not said goodbye: live ones plus frozen / discarded ones (see OPEN_KEEP_MS)
     function otherOpenPages() {
@@ -895,19 +892,22 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
 .dms-snap-r2{display:flex;align-items:center;flex-wrap:wrap;gap:3px 10px;margin-top:3px;font-size:11px;color:var(--dsw-alias-label-secondary)}
 .dms-snap-c{flex:none;font-variant-numeric:tabular-nums}
 .dms-snap-c em{font-style:normal;color:var(--dms-warn)}
-.dms-snap-w{display:inline-flex;align-items:center;gap:4px;max-width:150px;min-width:0;color:var(--dsw-alias-label-secondary)}
-.dms-snap-w > i{flex:none;width:7px;height:7px;border-radius:2px;background:var(--c)}
-.dms-snap-w > span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dms-snap-w > b{flex:none;font:600 10px/1 var(--dms-mono);color:var(--dsw-alias-label-caption)}
 .dms-snap-x{margin-top:7px;cursor:default}
-.dms-snap-tabs{display:grid;gap:1px;padding:6px 8px;border-radius:6px;background:var(--dsw-alias-bg-base,rgba(255,255,255,.6));box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l3,rgba(127,127,127,.25))}
-.dms-snap-t{display:flex;align-items:center;gap:7px;min-width:0;font-size:11.5px;line-height:1.6;color:var(--dsw-alias-label-primary)}
-.dms-snap-t > i{flex:none;width:6px;height:6px;border-radius:50%;background:var(--c)}
-.dms-snap-t > span:not(.dms-snap-pin){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the expanded version: one block per workspace in strip order, its tabs indented under it */
+.dms-snap-tree{display:grid;gap:5px;padding:6px;border-radius:7px;background:var(--dsw-alias-bg-base,rgba(255,255,255,.6));box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l3,rgba(127,127,127,.25))}
+.dms-snap-ws{min-width:0}
+.dms-snap-wsh{display:flex;align-items:center;gap:6px;min-width:0;padding:2px 4px 2px 3px;font-size:11px;font-weight:600;line-height:1.6;color:var(--dsw-alias-label-secondary)}
+.dms-snap-wsh > i{flex:none;width:8px;height:8px;border-radius:2px;background:var(--c);box-shadow:0 0 0 1.5px color-mix(in srgb,var(--c) 22%,transparent)}
+.dms-snap-wn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dms-snap-wsh > b{flex:none;margin-left:auto;padding:0 5px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);font:600 10px/1.6 var(--dms-mono);color:var(--dsw-alias-label-caption)}
+.dms-snap-ts{display:grid;gap:1px;margin-left:6px;padding-left:9px;border-left:1.5px solid color-mix(in srgb,var(--dsw-alias-label-primary) 14%,transparent)}
+.dms-snap-t{display:flex;align-items:center;gap:6px;min-width:0;padding:1px 4px;border-radius:4px;font-size:11.5px;line-height:1.65;color:var(--dsw-alias-label-primary)}
+.dms-snap-t::before{content:"";flex:none;width:5px;height:5px;border-radius:50%;background:var(--dsw-alias-border-l2,rgba(127,127,127,.4))}
+.dms-snap-t > .dms-snap-tn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dms-snap-t > em{flex:none;margin-left:auto;font-style:normal;font-size:10.5px;color:var(--dsw-alias-label-caption)}
 .dms-snap-t[data-off]{color:var(--dsw-alias-label-caption)}
+.dms-snap-t[data-off]::before{background:var(--dms-warn)}
 .dms-snap-pin{flex:none;display:inline-grid;color:var(--dsw-alias-label-caption)}
-.dms-snap-more{font-size:10.5px;line-height:1.6;color:var(--dsw-alias-label-caption)}
 .dms-snap-acts{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:7px}
 .dms-snap-sp{flex:1 1 auto}
 .dms-snap-b{height:24px;padding:0 9px;border:0;border-radius:6px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);color:var(--dsw-alias-label-primary);font:500 11.5px/1 inherit;cursor:pointer;white-space:nowrap}
@@ -1838,9 +1838,9 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         };
 
         // ---------------- tab snapshots: the whole strip (every Workspace, order, pins, groups) saved as versions
-        // Saved snapshots are the user's own, named and never expire. Automatic ones record each page's strip as it
-        // changes: the newest entry of a page follows it live, and a new entry starts every AUTO_EVERY_MS (or when
-        // the strip suddenly loses several tabs), so a timeline survives a browser crash or a shutdown that never
+        // Automatic ones record each page's strip as it changes: every change to the strip (a tab opened,
+        // closed, moved, pinned or grouped) adds a version, and the same strip with only a new title or another
+        // current tab refreshes the newest one, so a timeline survives a browser crash or a shutdown that never
         // ran pagehide. Everything lives in localStorage, shared by every page of this browser profile.
         const snapCell = createCell(readSnaps());
         const snapOpen = createCell(false);   // the snapshot panel is open
@@ -1888,7 +1888,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           snapCell.set(clean);
           return clean;
         };
-        // An unchanged strip that only got a new title or a different current tab is not a new version.
+        // Every change to the strip (a tab opened, closed, moved, pinned or grouped) records a version. The same
+        // strip with only a new title or another current tab just refreshes the newest entry in place.
         let lastAutoSig = '';
         const autoSave = (reason) => {
           if (!local) return;
@@ -1901,21 +1902,12 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const auto = all.auto.slice();
           const sig = snapSig(snap);
           const now = snap.at;
-          const minePos = auto.findIndex((a) => a.page === PAGE_ID || (store.inherited && a.page === store.inherited));
-          const mine = minePos >= 0 ? auto[minePos] : null;
-          if (mine && snapSig(mine) === sig) {
-            // same strip: refresh titles and the current tab in place; a page closing confirms it as of now.
-            // An entry taken over from this tab's previous document keeps its owner until then, so it does not
-            // read as both "this page" and "page closed".
-            auto[minePos] = { ...mine, tabs: snap.tabs, current: snap.current, ...(reason === 'close' ? { at: now, reason: 'close', page: PAGE_ID } : {}) };
-          } else if (mine && mine.reason !== 'restore' && now - mine.from < AUTO_EVERY_MS && !bigShrink(mine, snap)) {
-            auto.splice(minePos, 1);
-            auto.unshift({ ...snap, id: mine.id, from: mine.from });
+          const top = auto[0];
+          if (top && snapSig(top) === sig) {
+            // same strip: refresh titles and the current tab in place; a page closing confirms it as of now
+            auto[0] = { ...top, tabs: snap.tabs, current: snap.current, ...(reason === 'close' ? { at: now, reason: 'close', page: PAGE_ID } : {}) };
           } else {
-            // another page (or this one earlier) already recorded exactly this strip: take that entry over
-            const same = auto.findIndex((a) => snapSig(a) === sig);
-            if (same >= 0) { const prev = auto.splice(same, 1)[0]; auto.unshift({ ...snap, id: prev.id, from: prev.from }); }
-            else auto.unshift(snap);
+            auto.unshift(snap);
           }
           auto.sort((a, b) => b.at - a.at);
           commitSnaps({ saved: all.saved, auto: auto.slice(0, MAX_AUTO) });
@@ -2008,8 +2000,9 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               const before = captureSnap('auto', 'restore');
               if (before && snapSig(before) !== snapSig(snap)) {
                 const all = readSnaps();
-                commitSnaps({ saved: all.saved, auto: [before, ...all.auto].slice(0, MAX_AUTO) });
-                backupId = before.id;
+                const top = all.auto[0];
+                if (top && snapSig(top) === snapSig(before)) backupId = top.id;
+                else { commitSnaps({ saved: all.saved, auto: [before, ...all.auto].slice(0, MAX_AUTO) }); backupId = before.id; }
               }
             }
             store.set((s) => normalizeOrder({
@@ -2633,12 +2626,13 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const row = (sn, i) => {
             const isSel = i === at;
             const avail = sn.tabs.filter((x) => live(x.id)).length;
+            // the strip's own order: one block per workspace, in the order the strip shows them
             const bands = [];
             const byKey = new Map();
             for (const x of sn.tabs) {
               const k = x.ws || '';
-              if (!byKey.has(k)) { const b = { key: k, title: x.wsTitle || tr('wsOther'), color: x.wsColor || 'slate', n: 0 }; byKey.set(k, b); bands.push(b); }
-              byKey.get(k).n++;
+              if (!byKey.has(k)) { const b = { key: k, title: x.wsTitle || tr('wsOther'), color: x.wsColor || 'slate', tabs: [] }; byKey.set(k, b); bands.push(b); }
+              byKey.get(k).tabs.push(x);
             }
             const same = snapSig(sn) === curSig;
             const label = sn.kind === 'saved' ? (sn.name || snapStamp(sn.at)) : tr('snapAuto');
@@ -2674,21 +2668,24 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               h('span', { className: 'dms-snap-d' }, snapStamp(sn.at))),
             h('div', { className: 'dms-snap-r2' },
               h('span', { className: 'dms-snap-c' }, fmt(tr('snapTabsN'), { n: sn.tabs.length }),
-                avail < sn.tabs.length ? h('em', null, ` · ${fmt(tr('snapOffN'), { n: sn.tabs.length - avail })}`) : null),
-              bands.slice(0, 4).map((b) => h('span', { key: b.key || '-', className: 'dms-snap-w', title: b.title },
-                h('i', { style: { '--c': colorOf(b.color) } }), h('span', null, b.title), h('b', null, String(b.n)))),
-              bands.length > 4 ? h('span', { className: 'dms-snap-w' }, `+${bands.length - 4}`) : null),
+                bands.length ? ` · ${fmt(tr('snapWsN'), { n: bands.length })}` : null,
+                avail < sn.tabs.length ? h('em', null, ` · ${fmt(tr('snapOffN'), { n: sn.tabs.length - avail })}`) : null)),
             isSel ? h('div', { className: 'dms-snap-x' },
-              h('div', { className: 'dms-snap-tabs' },
-                sn.tabs.slice(0, 10).map((x) => {
-                  const ok = live(x.id);
-                  return h('div', { key: x.id, className: 'dms-snap-t', 'data-off': ok ? undefined : '' },
-                    h('i', { style: { '--c': colorOf(x.wsColor || 'slate') } }),
-                    h('span', null, ok ? titleOf(list.byId[x.id], tr) : (x.title || tr('untitled'))),
-                    sn.pinned.includes(x.id) ? h('span', { className: 'dms-snap-pin', 'aria-hidden': true }, h(Icon.pin)) : null,
-                    ok ? null : h('em', null, tr('snapOff')));
-                }),
-                sn.tabs.length > 10 ? h('div', { className: 'dms-snap-more' }, fmt(tr('snapMore'), { n: sn.tabs.length - 10 })) : null),
+              h('div', { className: 'dms-snap-tree' },
+                bands.map((b) => h('div', { key: b.key || '-', className: 'dms-snap-ws' },
+                  h('div', { className: 'dms-snap-wsh' },
+                    h('i', { style: { '--c': colorOf(b.color) } }),
+                    h('span', { className: 'dms-snap-wn', title: b.title }, b.title),
+                    h('b', null, String(b.tabs.length))),
+                  h('div', { className: 'dms-snap-ts' },
+                    b.tabs.map((x) => {
+                      const ok = live(x.id);
+                      const sum = list && list.byId ? list.byId[x.id] : undefined;
+                      return h('div', { key: x.id, className: 'dms-snap-t', 'data-off': ok ? undefined : '' },
+                        h('span', { className: 'dms-snap-tn' }, ok && sum ? titleOf(sum, tr) : (x.title || tr('untitled'))),
+                        sn.pinned.includes(x.id) ? h('span', { className: 'dms-snap-pin', 'aria-hidden': true }, h(Icon.pin)) : null,
+                        ok ? null : h('em', null, tr('snapOff')));
+                    }))))),
               h('div', { className: 'dms-snap-acts' },
                 h('button', { type: 'button', className: 'dms-snap-b', 'data-primary': '', disabled: !avail, onClick: stop(() => restore(sn, false)) }, tr('snapReplace')),
                 h('button', { type: 'button', className: 'dms-snap-b', disabled: !avail, onClick: stop(() => restore(sn, true)) }, tr('snapAppend')),
