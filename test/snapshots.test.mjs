@@ -201,4 +201,27 @@ const noteButton = (p) => walk(p.node('dms-note').props.children).find((n) => n.
   check('9 reopening folds every version again', p.nodes('dms-snap-x').length, 0);
 }
 
+// 10. Automatic records are capped at the newest 20 versions; older ones drop off, saved ones stay.
+{
+  const many = Array.from({ length: 24 }, (_, i) => ({ id: 'm' + i, title: 'M' + i, ws: 'w', wsTitle: 'W' }));
+  const saved = [{ id: 'keep-me', kind: 'saved', name: 'Keep', at: 1, from: 1, page: 'p', reason: 'manual',
+    tabs: [many[0]], pinned: [], groups: [], groupOf: {}, current: 'm0' }];
+  const p = makePage({ sessions: many, current: 'm0', tabs: many.map((x) => x.id), local: { [KEY]: { saved, auto: [] } } });
+  p.advance(3000);
+  for (let i = 23; i > 3; i--) {
+    p.clickClose('m' + i);
+    p.advance(3000);
+  }
+  const kept = snaps(p);
+  check('10 automatic records stop at 20', kept.auto.length, 20);
+  check('10 the newest versions are kept in order', kept.auto.map((s) => s.tabs.length), Array.from({ length: 20 }, (_, i) => 4 + i));
+  check('10 older versions are dropped', kept.auto[kept.auto.length - 1].tabs.length, 23);
+  check('10 saved snapshots are not trimmed', kept.saved.map((s) => s.id), ['keep-me']);
+  // a profile that still carries more automatic versions from an older build is folded down on load
+  const legacy = Array.from({ length: 25 }, (_, i) => ({ id: 'old' + i, kind: 'auto', at: 100 + i, from: 100 + i, page: 'p', reason: 'auto',
+    tabs: [{ id: 'a1', title: 'A 一', ws: 'wA', wsTitle: '工作区A' }], pinned: [], groups: [], groupOf: {}, current: 'a1' }));
+  const lp = makePage({ sessions: rows, current: 'a1', tabs: ['a1'], local: { [KEY]: { saved: [], auto: legacy } } });
+  check('10 legacy automatic records are folded to 20 on load', [lp.local(KEY).auto.length, lp.local(KEY).auto[0].id], [20, 'old24']);
+}
+
 report();

@@ -21,13 +21,15 @@ window.__ModuleLoader__.load({
     // tab snapshots: named saves plus an automatic timeline, shared by every page of this browser profile
     const SNAPS_KEY = 'dsh-multi-session.snapshots.v1';
     const MAX_SAVED = 30;
-    const MAX_AUTO = 50;
+    const MAX_AUTO = 20;
     const SNAP_H_MIN = 300;
     const SNAP_H_MAX = 900;
     const clampSnapH = (n) => Math.max(SNAP_H_MIN, Math.min(SNAP_H_MAX, Math.round(n)));
-    // a version unfolds / folds in place; keep these in step with the .dms-snap-x transitions in CSS
-    const SNAP_FOLD_OPEN_MS = 280;
-    const SNAP_FOLD_CLOSE_MS = 200;
+    // a version unfolds / folds on an under-damped spring (see SnapFold in SnapPanel); the long window is
+    // how long scroll follow may run while a spring is still visibly moving
+    const SNAP_SPRING_K = 300;
+    const SNAP_SPRING_C = 17;
+    const SNAP_SPRING_MS = 820;
     const SNAP_DEBOUNCE_MS = 2500;
     const OFFER_DELAY_MS = 4000;            // let the catalog load before offering the last strip back
     const OFFER_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -106,7 +108,7 @@ window.__ModuleLoader__.load({
       groupMoveLeft: 'Move group left', groupMoveRight: 'Move group right', groupHint: 'Drag a tab onto another tab to group them',
       snapTitle: 'Tab snapshots', snapSub: 'Keep the open tabs as they are, bring them back as they were', snapButton: 'save and restore every open tab',
       snapSave: 'Save all tabs', snapSaved: 'Saved', snapAuto: 'Recorded automatically',
-      snapAutoHint: 'Every change to the tabs (new, closed, moved, grouped…) records a version; keeps the latest 50.',
+      snapAutoHint: 'Every change to the tabs (new, closed, moved, grouped…) records a version; keeps the latest 20.',
       snapEmptySaved: 'Nothing saved yet. Save the tabs open now to bring them all back later in one click.',
       snapEmptyAuto: 'Nothing recorded yet',
       snapTabsN: '{n} tabs', snapWsN: '{n} workspaces', snapOffN: '{n} unavailable', snapOff: 'unavailable',
@@ -166,7 +168,7 @@ window.__ModuleLoader__.load({
       groupMoveLeft: '分组左移', groupMoveRight: '分组右移', groupHint: '把一个标签拖到另一个标签上即可组成分组',
       snapTitle: '标签快照', snapSub: '收好现在的标签，需要时原样带回', snapButton: '保存与恢复全部标签',
       snapSave: '保存全部标签', snapSaved: '已保存', snapAuto: '自动记录',
-      snapAutoHint: '每次标签变化（新建、关闭、移动、分组等）都会记一版，最多保留 50 条',
+      snapAutoHint: '每次标签变化（新建、关闭、移动、分组等）都会记一版，最多保留 20 条',
       snapEmptySaved: '还没有保存过。把现在打开的标签存一份，以后一键全部恢复。',
       snapEmptyAuto: '暂无自动记录',
       snapTabsN: '{n} 个标签', snapWsN: '{n} 个工作区', snapOffN: '{n} 个暂不可用', snapOff: '暂不可用',
@@ -965,18 +967,14 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
 .dms-snap-r2{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;margin-top:4px;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-caption)}
 .dms-snap-c{flex:none;font-variant-numeric:tabular-nums}
 .dms-snap-c em{font-style:normal;color:var(--dms-warn)}
-/* a version unfolds in place: its own height runs 0fr -> 1fr, so the rows below glide down instead of jumping;
-   the content inside fades and rises a beat later. Folding runs the same track backwards, a little faster.
-   These are transitions (not keyframes), so sweeping across the list mid-flight reverses from the current height. */
-.dms-snap-x{display:grid;grid-template-rows:0fr;pointer-events:none;transition:grid-template-rows .2s cubic-bezier(.4,0,.2,1)}
-.dms-snap-x[data-open]{grid-template-rows:1fr;pointer-events:auto;transition:grid-template-rows .28s cubic-bezier(.22,1,.36,1)}
-@starting-style{.dms-snap-x[data-open]{grid-template-rows:0fr}}
-.dms-snap-xin{min-height:0;overflow:hidden}
-.dms-snap-xc{padding-top:9px;cursor:default;opacity:0;transform:translateY(-6px);visibility:hidden;
-  transition:opacity .1s ease-out,transform .16s cubic-bezier(.4,0,.2,1),visibility 0s linear .2s}
-.dms-snap-x[data-open] > .dms-snap-xin > .dms-snap-xc{opacity:1;transform:none;visibility:visible;
-  transition:opacity .16s ease-out .05s,transform .28s cubic-bezier(.22,1,.36,1),visibility 0s}
-@starting-style{.dms-snap-x[data-open] > .dms-snap-xin > .dms-snap-xc{opacity:0;transform:translateY(-6px)}}
+/* a version unfolds in place on an under-damped spring: SnapPanel drives the wrapper's height every frame
+   (slight overshoot, then settle), and the content is scaled to that height so the bounce reads as jelly
+   squash-and-stretch instead of an empty gap. Folding runs the same spring back to zero; interrupted
+   flights keep their height and velocity, so sweeping the list mid-bounce reverses without a jump. */
+.dms-snap-x{height:0;overflow:hidden;pointer-events:none}
+.dms-snap-x[data-open]{pointer-events:auto}
+.dms-snap-xin{min-height:0}
+.dms-snap-xc{padding-top:9px;cursor:default;opacity:0;transform-origin:50% 0;will-change:transform,opacity}
 /* the expanded version: one block per workspace in strip order, its tabs indented under it */
 .dms-snap-tree{display:grid;gap:6px;padding:8px;border-radius:11px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 3.5%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent)}
 .dms-snap-ws{--c:var(--dsw-alias-label-caption,#8a8f99);min-width:0}
@@ -1998,7 +1996,13 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         // closed, moved, pinned or grouped) adds a version, and the same strip with only a new title or another
         // current tab refreshes the newest one, so a timeline survives a browser crash or a shutdown that never
         // ran pagehide. Everything lives in localStorage, shared by every page of this browser profile.
-        const snapCell = createCell(readSnaps());
+        const loadedSnaps = readSnaps();
+        // an older profile may still hold more automatic versions than are kept now: fold it down on load
+        if (local) {
+          const rawSnaps = readJson(local, SNAPS_KEY);
+          if (rawSnaps && Array.isArray(rawSnaps.auto) && rawSnaps.auto.length > MAX_AUTO) writeSnaps(loadedSnaps);
+        }
+        const snapCell = createCell(loadedSnaps);
         const snapOpen = createCell(false);   // the snapshot panel is open
         const snapSel = createCell(-1);       // the version shown unfolded in the panel; -1 = every version folded
         const snapNote = createCell(null);    // { kind: 'restored' | 'saved' | 'offer' | 'empty', ... } — the corner pill
@@ -3005,7 +3009,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                 if (er.top < lr.top) box.scrollTop -= lr.top - er.top;
                 else if (er.bottom > lr.bottom) box.scrollTop += er.bottom - lr.bottom;
               }
-              if (performance.now() - t0 < SNAP_FOLD_OPEN_MS + 60) raf = requestAnimationFrame(step);
+              if (performance.now() - t0 < SNAP_SPRING_MS) raf = requestAnimationFrame(step);
             };
             raf = requestAnimationFrame(step);
             return () => {
@@ -3017,31 +3021,111 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               }
             };
           }, [reveal]);
-          // Details that are folding shut stay mounted until their height has reached 0, so the transition
-          // has something to animate. Everything else is removed right after its fold finishes.
+          // A version unfolds / folds on an under-damped spring. Its height is the spring's position, and
+          // the content is scaled to that height so the overshoot stretches it like jelly instead of leaving
+          // an empty gap. Rows that are folding stay mounted until the spring reaches zero.
           const keepRef = useRef(new Set());
-          const keepTimers = useRef(new Map());
           const openIdRef = useRef(null);
+          const foldRef = useRef(new Map());
+          const foldRaf = useRef(0);
+          const foldLast = useRef(0);
           const [, setSweep] = useState(0);
           const openedId = rows[at] ? rows[at].id : null;
           openIdRef.current = openedId;
           if (openedId) keepRef.current.add(openedId);
-          useEffect(() => {
-            const timers = keepTimers.current;
-            for (const id of [...keepRef.current]) {
-              if (id === openIdRef.current || timers.has(id)) continue;
-              const timer = setTimeout(() => {
-                timers.delete(id);
-                if (openIdRef.current === id) return;
-                keepRef.current.delete(id);
-                setSweep((n) => n + 1);
-              }, SNAP_FOLD_CLOSE_MS + 60);
-              timers.set(id, timer);
+          const drawFold = (st) => {
+            const shown = Math.max(0, st.value);
+            st.el.style.height = shown.toFixed(2) + 'px';
+            const s = st.natural > 0 ? shown / st.natural : 0;
+            // only the bounce itself squashes / stretches the content a little; the first and last stretch
+            // of the flight simply reveals it by clipping, so the text never looks collapsed
+            const sy = s > 1 ? 1 + Math.min(0.09, (s - 1) * 0.5) : s > 0.9 ? 1 + (s - 1) * 0.3 : 1;
+            st.content.style.transform = `scaleY(${sy.toFixed(4)}) scaleX(${(1 + (1 - sy) * 0.2).toFixed(4)})`;
+            st.content.style.opacity = Math.min(1, shown / 56).toFixed(3);
+          };
+          const runFolds = () => {
+            if (foldRaf.current) return;
+            foldLast.current = performance.now();
+            const tick = (now) => {
+              foldRaf.current = 0;
+              const map = foldRef.current;
+              const dt = Math.min(0.05, Math.max(0.001, (now - foldLast.current) / 1000));
+              foldLast.current = now;
+              let alive = false;
+              for (const [id, st] of [...map]) {
+                if (!st.moving) continue;
+                let value = st.value;
+                let vel = st.vel;
+                let rem = dt;
+                while (rem > 0) {
+                  const step = Math.min(rem, 1 / 240);
+                  vel += (-SNAP_SPRING_K * (value - st.target) - SNAP_SPRING_C * vel) * step;
+                  value += vel * step;
+                  rem -= step;
+                }
+                st.value = value;
+                st.vel = vel;
+                const closing = st.target === 0;
+                if (closing && value <= 0) {
+                  st.el.style.height = '0px';
+                  st.content.style.transform = 'scaleY(0) scaleX(1.05)';
+                  st.content.style.opacity = '0';
+                  map.delete(id);
+                  if (id !== openIdRef.current) { keepRef.current.delete(id); setSweep((n) => n + 1); }
+                  continue;
+                }
+                if (Math.abs(value - st.target) < 0.35 && Math.abs(vel) < 5) {
+                  st.value = st.target;
+                  st.vel = 0;
+                  st.moving = false;
+                  if (st.target > 0) {
+                    st.el.style.height = st.target + 'px';
+                    st.content.style.transform = 'none';
+                    st.content.style.opacity = '1';
+                  }
+                  continue;
+                }
+                drawFold(st);
+                alive = true;
+              }
+              if (alive) foldRaf.current = requestAnimationFrame(tick);
+            };
+            foldRaf.current = requestAnimationFrame(tick);
+          };
+          useLayoutEffect(() => {
+            const box = boxRef.current;
+            if (!box) return;
+            const map = foldRef.current;
+            const seen = new Set();
+            for (const el of box.querySelectorAll('.dms-snap-x')) {
+              const id = el.getAttribute('data-fold-id');
+              const content = el.querySelector('.dms-snap-xc');
+              if (!id || !content) continue;
+              seen.add(id);
+              const open = el.hasAttribute('data-open');
+              const natural = Math.max(1, content.offsetHeight);
+              let st = map.get(id);
+              if (!st) {
+                st = { el, content, natural, value: 0, vel: 0, target: 0, moving: false };
+                map.set(id, st);
+              }
+              st.el = el;
+              st.content = content;
+              const prevTarget = st.target;
+              st.natural = natural;
+              st.target = open ? natural : 0;
+              if (!st.moving && st.value === 0 && st.target === 0) continue;
+              if (st.target !== prevTarget || st.value !== st.target || Math.abs(st.vel) > 5) st.moving = true;
+              if (st.moving) drawFold(st);
             }
-          }, [openedId]);
+            for (const id of [...map.keys()]) if (!seen.has(id)) map.delete(id);
+            for (const id of [...keepRef.current]) if (id !== openIdRef.current && !seen.has(id)) keepRef.current.delete(id);
+            runFolds();
+          });
           useEffect(() => () => {
-            for (const timer of keepTimers.current.values()) clearTimeout(timer);
-            keepTimers.current.clear();
+            if (foldRaf.current) cancelAnimationFrame(foldRaf.current);
+            foldRaf.current = 0;
+            foldRef.current.clear();
           }, []);
           // Hovering a row selects it, which also folds the row that was open before. When that row sits
           // above, folding it pulls everything below upward, so the hovered row would slide away from the
@@ -3084,7 +3168,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               if (stop) return;
               const delta = el.getBoundingClientRect().top - a.top;
               if (Math.abs(delta) > .25) list.scrollTop += delta;
-              if (performance.now() - t0 < SNAP_FOLD_OPEN_MS + 40) raf = requestAnimationFrame(step);
+              if (performance.now() - t0 < SNAP_SPRING_MS) raf = requestAnimationFrame(step);
             };
             raf = requestAnimationFrame(step);
             return () => {
@@ -3162,7 +3246,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                 bands.length ? ` · ${fmt(tr('snapWsN'), { n: bands.length })}` : null,
                 avail < sn.tabs.length ? h('em', null, ` · ${fmt(tr('snapOffN'), { n: sn.tabs.length - avail })}`) : null)),
             (isSel || keepRef.current.has(sn.id)) ? h('div', {
-              className: 'dms-snap-x', 'data-open': isSel ? '' : undefined, 'aria-hidden': isSel ? undefined : 'true',
+              className: 'dms-snap-x', 'data-fold-id': sn.id, 'data-open': isSel ? '' : undefined,
+              'aria-hidden': isSel ? undefined : 'true',
             },
               h('div', { className: 'dms-snap-xin' },
                 h('div', { className: 'dms-snap-xc' },
