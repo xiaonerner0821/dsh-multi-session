@@ -17,6 +17,7 @@ const openList = (p) => { if (!p.node('dms-all')) p.clickNode(btnOf(p)); };
 {
   const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'] });
   check('1 list button exists', !!btnOf(p), true);
+  check('1 it is the fixed lead cell at the very start of the strip', [p.nodes('dms-lead').length, btnOf(p).props.className.includes('dms-lead-b')], [1, true]);
   check('1 it is closed by default', p.node('dms-all'), undefined);
   openList(p);
   check('1 clicking opens the list', !!p.node('dms-all'), true);

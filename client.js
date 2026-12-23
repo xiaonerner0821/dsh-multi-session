@@ -871,6 +871,15 @@ header:has(> div > div > .dms-strip[data-host=leading][data-layout=stacked]) .wS
 .dms-btn:disabled{opacity:.35;cursor:default}
 .dms-btn[aria-pressed=true]{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-active)}
 .dms-sep{width:1px;height:14px;margin:0 5px;background:var(--dsw-alias-border-l3,rgba(127,127,127,.25))}
+/* the tab list button: a fixed cell at the very start of the bar, as tall as the bar itself, outside the
+   scrolling tabs — it never moves and stays the same height as the strip in every host */
+.dms-lead{flex:none;align-self:stretch;display:flex;align-items:stretch;position:relative;z-index:2}
+.dms-lead-b.dms-btn{display:grid;place-items:center;width:auto;min-width:36px;height:100%;padding:0 10px;border-radius:0;color:var(--dsw-alias-label-secondary)}
+.dms-lead-b.dms-btn svg{width:16px;height:16px}
+.dms-lead-b.dms-btn:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);color:var(--dsw-alias-label-primary)}
+.dms-lead-b.dms-btn[aria-pressed=true]{background:color-mix(in srgb,var(--dms-accent) 11%,transparent);color:var(--dms-accent)}
+.dms-lead-b.dms-btn:focus-visible{outline:1.5px solid var(--dms-accent);outline-offset:-3px;border-radius:8px}
+.dms-strip[data-host=leading] .dms-lead{box-shadow:inset -1px 0 0 var(--dms-edge)}
 .dms-empty{padding:0 8px;color:var(--dsw-alias-label-caption);font-size:12px}
 .dms-grip{position:absolute !important;left:0;right:0;bottom:-2px;height:5px;cursor:ns-resize;touch-action:none;z-index:1}
 .dms-grip::after{content:"";position:absolute;left:50%;bottom:2px;width:36px;height:2px;margin-left:-18px;border-radius:1px;background:var(--dsw-alias-border-l1,rgba(127,127,127,.5));opacity:0;transition:opacity .15s}
@@ -2764,6 +2773,19 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const summary = [tr('allWsCount').replace('{n}', String(groups.length)), tr('allTabCount').replace('{n}', String(allIds.length))];
           if (need) summary.push(tr('allNeedCount').replace('{n}', String(need)));
           useLayoutEffect(() => { const el = boxRef.current; if (el && el.focus) el.focus({ preventScroll: true }); }, []);
+          // open right under the list button: its left edge lines up with the button's, kept on screen
+          useLayoutEffect(() => {
+            const el = boxRef.current;
+            const strip = el && el.parentElement;
+            const btn = strip && strip.querySelector && strip.querySelector('[data-all-toggle]');
+            if (!el || !strip || !btn || !btn.getBoundingClientRect) return;
+            const s = strip.getBoundingClientRect();
+            const b = btn.getBoundingClientRect();
+            const w = el.getBoundingClientRect().width || 0;
+            const vw = typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : b.left + w + 12;
+            const x = Math.max(8, Math.min(b.left, vw - w - 12));
+            el.style.left = `${Math.round(x - s.left)}px`;
+          }, []);
           useEffect(() => {
             const down = (e) => {
               const el = boxRef.current;
@@ -4160,6 +4182,13 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             onContextMenu: (e) => { if (isBackground(e.target)) openMenuAt('strip', null, e.currentTarget, e); },
             onDoubleClick: (e) => { if (e.target.classList && (e.target.classList.contains('dms-tabs') || e.target.classList.contains('dms-scroll'))) actions.newSession(); },
           },
+          // the tab list sits in a fixed cell at the very start of the bar, as tall as the bar, outside the
+          // scrolling tabs so it never moves
+          h('div', { className: 'dms-lead' },
+            h('button', {
+              type: 'button', className: 'dms-btn dms-lead-b', 'data-all-toggle': '', 'aria-label': t('allTitle'), 'aria-haspopup': 'dialog', 'aria-expanded': allOpen,
+              'aria-pressed': allOpen, title: `${t('allTitle')} · ${t('allButton')}`, onClick: () => allActions.toggle(),
+            }, h(Icon.list))),
           h('div', {
             ref: scrollRef, className: 'dms-scroll',
             onScroll: syncGeometry,
@@ -4173,10 +4202,6 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             tabs.length ? tabNodes : h('span', { className: 'dms-empty' }, t('noTabs')))),
           h('div', { className: 'dms-tools' },
             h('button', { type: 'button', className: 'dms-btn', 'aria-label': t('newTab'), title: `${t('newTab')}  Alt+Shift+N`, onClick: () => actions.newSession(), onContextMenu: (e) => openMenuAt('strip', null, e.currentTarget, e) }, h(Icon.plus)),
-            h('button', {
-              type: 'button', className: 'dms-btn', 'data-all-toggle': '', 'aria-label': t('allTitle'), 'aria-haspopup': 'dialog', 'aria-expanded': allOpen,
-              'aria-pressed': allOpen, title: `${t('allTitle')} · ${t('allButton')}`, onClick: () => allActions.toggle(),
-            }, h(Icon.list)),
             h('button', {
               type: 'button', className: 'dms-btn', 'aria-label': t('stackTitle'), 'aria-haspopup': 'dialog', 'aria-expanded': stackOpen,
               title: `${t('stackTitle')}  Alt+Shift+T`, onClick: () => (stackOpen ? stackCell.set(false) : actions.openStack()),
