@@ -4,10 +4,11 @@ import { check, makePage, report } from './harness.mjs';
 
 const WA = { ws: 'wA', wsTitle: '工作区A', wsPath: 'D:\\a' };
 const WB = { ws: 'wB', wsTitle: '工作区B', wsPath: 'D:\\b' };
+const NOW = Date.now();
 const rows = [
-  { id: 'a1', title: 'A 一', ...WA },
-  { id: 'a2', title: 'A 二', ...WA },
-  { id: 'b1', title: 'B 一', ...WB },
+  { id: 'a1', title: 'A 一', updatedAt: NOW - 5 * 60_000, ...WA },
+  { id: 'a2', title: 'A 二', updatedAt: NOW - 86_400_000 - 5 * 60_000, ...WA },
+  { id: 'b1', title: 'B 一', updatedAt: NOW - 3 * 86_400_000, ...WB },
   { id: 'b2', title: 'B 二', ...WB },
 ];
 const btnOf = (p) => p.nodes('dms-btn').find((b) => b.props['data-all-toggle'] !== undefined);
@@ -32,6 +33,7 @@ const openList = (p) => { if (!p.node('dms-all')) p.clickNode(btnOf(p)); };
     sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'],
     status: { a2: { pendingInteraction: { kind: 'question' } }, b1: { running: true } },
   });
+  p.now = NOW;
   openList(p);
   check('2 one card per workspace', p.nodes('dms-all-ws').length, 2);
   check('2 workspace names', p.nodes('dms-all-wn').map((n) => p.textOf(n)), ['工作区A', '工作区B']);
@@ -43,6 +45,14 @@ const openList = (p) => { if (!p.node('dms-all')) p.clickNode(btnOf(p)); };
   check('2 status marks use the strip dots', rs.map((r) => r.props.children[0].props['data-state']), ['idle', 'awaiting', 'running']);
   check('2 the current tab is marked', rs.map((r) => r.props['data-cur'] !== undefined), [true, false, false]);
   check('2 summary names the count that needs you', p.textOf(p.nodes('dms-all-ttl')[0]).includes('1 need you'), true);
+  // last conversation time: Today / Yesterday / date, from the session's updatedAt; the full stamp is the tooltip
+  const times = p.nodes('dms-all-time');
+  check('2 every row with an updatedAt shows its last conversation time', times.length, 3);
+  check('2 today is stamped Today HH:mm', /^Today \d{2}:\d{2}$/.test(p.textOf(times[0])), true);
+  check('2 yesterday is stamped Yesterday HH:mm', /^Yesterday \d{2}:\d{2}$/.test(p.textOf(times[1])), true);
+  check('2 older is stamped with a date', /^[A-Z][a-z]{2} \d{1,2} \d{2}:\d{2}$/.test(p.textOf(times[2])), true);
+  check('2 the tooltip carries the full date-time', /^Last conversation \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(times[0].props.title), true);
+  check('2 a row without updatedAt shows no time', p.nodes('dms-all-r').find((r) => r.props['data-id'] === 'b2') === undefined, true);
 }
 
 // 3. Clicking a row switches to that tab and closes the list.

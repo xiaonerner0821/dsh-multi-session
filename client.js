@@ -121,6 +121,7 @@ window.__ModuleLoader__.load({
       allHint: '↑↓ move · Enter switch · Esc close', allCurrent: 'Current', allPinned: 'Pinned',
       allWsCount: '{n} workspaces', allTabCount: '{n} tabs', allNeedCount: '{n} need you',
       allStRunning: 'Running', allStAwaiting: 'Needs you', allStUnread: 'Unread', allStError: 'Failed', allStConnecting: 'Connecting', allStIdle: 'Idle', allStCold: 'Not loaded',
+      allLastTalk: 'Last conversation',
     };
     const ZH = {
       tablist: '已打开的会话', newSession: '新会话', untitled: '未命名会话', newTab: '新建会话标签',
@@ -180,6 +181,7 @@ window.__ModuleLoader__.load({
       allHint: '↑↓ 选择 · Enter 切换 · Esc 关闭', allCurrent: '当前', allPinned: '已固定',
       allWsCount: '{n} 个工作区', allTabCount: '{n} 个标签', allNeedCount: '{n} 个需要你',
       allStRunning: '运行中', allStAwaiting: '等你处理', allStUnread: '未读', allStError: '出错', allStConnecting: '连接中', allStIdle: '空闲', allStCold: '未常驻',
+      allLastTalk: '最后对话',
     };
     // group colours: hues spread around the wheel, each readable as a chip
     // fill with white text and as a thin underline on light and dark pages
@@ -544,6 +546,8 @@ window.__ModuleLoader__.load({
         h('rect', { key: 1, x: 1.5, y: 2.4, width: 13, height: 4.2, rx: 1.6, fill: 'currentColor', stroke: 'none' }),
         h('path', { key: 2, d: 'M3.5 10.2h9' }),
       ], 15),
+      // a small clock for each row's last conversation time
+      clock: () => svg([h('circle', { key: 1, cx: 8, cy: 8, r: 5.25 }), h('path', { key: 2, d: 'M8 4.9V8l2.15 1.4' })], 12),
       // a magnifier for the tab list's filter
       find: () => svg([h('circle', { key: 1, cx: 6.9, cy: 6.9, r: 3.9 }), h('path', { key: 2, d: 'M9.9 9.9 13.4 13.4' })]),
       // a bulleted index: every open tab, grouped under its Workspace
@@ -1028,14 +1032,17 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
 .dms-all-wn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:600;line-height:1.5;letter-spacing:.015em;color:var(--dsw-alias-label-primary)}
 .dms-all-wc{flex:none;margin-left:auto;min-width:20px;padding:0 6px;border-radius:999px;background:color-mix(in srgb,var(--c) 14%,transparent);color:color-mix(in srgb,var(--c) 72%,var(--dsw-alias-label-primary));font:600 10px/1.8 var(--dms-mono);text-align:center;font-variant-numeric:tabular-nums}
 .dms-all-rows{display:flex;flex-direction:column;gap:1px}
-.dms-all-r{position:relative;display:flex;align-items:center;gap:8px;width:100%;min-height:30px;padding:4px 8px 4px 7px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:1.45;text-align:left;cursor:pointer;outline:none;transition:background-color .12s ease,box-shadow .12s ease}
+.dms-all-r{position:relative;display:flex;align-items:flex-start;gap:8px;width:100%;min-height:30px;padding:6px 8px 6px 7px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:1.45;text-align:left;cursor:pointer;outline:none;transition:background-color .12s ease,box-shadow .12s ease}
 .dms-all-r:hover{background:color-mix(in srgb,var(--c) 12%,transparent)}
 .dms-all-r:focus-visible{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--c) 55%,var(--dms-accent))}
 .dms-all-r[data-cur]{background:color-mix(in srgb,var(--dsw-alias-bg-base,#fff) 86%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 38%,transparent),0 4px 10px -8px color-mix(in srgb,#000 30%,transparent)}
 .dms-all-r[data-cur]::before{content:"";position:absolute;left:1px;top:8px;bottom:8px;width:3px;border-radius:3px;background:var(--c)}
 .dms-all-r[data-all-sel]{background:color-mix(in srgb,var(--dsw-alias-bg-base,#fff) 90%,var(--c) 6%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dms-accent) 42%,transparent)}
 .dms-all-r[data-all-sel][data-cur]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,var(--dms-accent) 20%),0 4px 10px -8px color-mix(in srgb,#000 30%,transparent)}
-.dms-all-r > .dms-sig{flex:none;margin-left:2px}
+.dms-all-r > .dms-sig{flex:none;margin:2px 0 0 2px}
+.dms-all-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.dms-all-top{display:flex;align-items:center;gap:6px;min-width:0}
+.dms-all-sub{display:flex;align-items:center;gap:6px;min-width:0;min-height:16px}
 .dms-all-t{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
 .dms-all-r[data-cur] .dms-all-t{font-weight:600}
 .dms-all-grp{flex:none;display:inline-flex;align-items:center;max-width:7.5em;height:17px;padding:0 6px;border-radius:999px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;line-height:1;color:color-mix(in srgb,var(--gc) 72%,var(--dsw-alias-label-primary));background:color-mix(in srgb,var(--gc) 12%,transparent)}
@@ -1047,6 +1054,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
 .dms-all-st[data-state=idle],.dms-all-st[data-state=cold]{opacity:.7}
 .dms-all-cur{flex:none;display:inline-flex;align-items:center;height:17px;padding:0 6px;border-radius:999px;background:color-mix(in srgb,var(--dms-accent) 12%,transparent);color:var(--dms-accent);font-size:10px;font-weight:600;line-height:1;letter-spacing:.02em;white-space:nowrap}
 .dms-all-pin{flex:none;display:inline-grid;place-items:center;color:var(--dsw-alias-label-caption)}
+.dms-all-time{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:3px;font:500 10.5px/1 var(--dms-mono);letter-spacing:.01em;color:var(--dsw-alias-label-caption);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dms-all-time svg{width:11px;height:11px;opacity:.8}
 .dms-all-e{margin:2px 0 6px;padding:24px 14px;border-radius:12px;border:1px dashed color-mix(in srgb,var(--dsw-alias-label-primary) 16%,transparent);font-size:11.5px;line-height:1.55;text-align:center;color:var(--dsw-alias-label-caption)}
 .dms-all .dms-stack-f{flex:none;justify-content:center;padding:8px 12px 9px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 3%,transparent);box-shadow:inset 0 .5px 0 color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent)}
 .dms-all .dms-stack-hint{font-size:10.5px;letter-spacing:.02em;text-align:center}
@@ -2722,6 +2731,22 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         // Unlike the snapshot panel this never persists anything: it is a live index of what the strip holds.
         const ALL_STATE_KEY = { running: 'allStRunning', awaiting: 'allStAwaiting', unread: 'allStUnread', error: 'allStError', connecting: 'allStConnecting', idle: 'allStIdle', cold: 'allStCold' };
         const ALL_NEED = new Set(['awaiting', 'error', 'unread']);
+        // last-conversation time for a row: the same short stamps as the snapshot panel (Today / Yesterday / date),
+        // with the year once it is not this year; the full date-time is the tooltip.
+        const talkPad = (n) => String(n).padStart(2, '0');
+        const talkFull = (at) => { const d = new Date(at); return `${d.getFullYear()}-${talkPad(d.getMonth() + 1)}-${talkPad(d.getDate())} ${talkPad(d.getHours())}:${talkPad(d.getMinutes())}`; };
+        const talkStamp = (at) => {
+          const d = new Date(at);
+          const now = new Date();
+          const hm = `${talkPad(d.getHours())}:${talkPad(d.getMinutes())}`;
+          const day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+          if (at >= day0) return `${t('snapToday')} ${hm}`;
+          if (at >= day0 - 86400000) return `${t('snapYesterday')} ${hm}`;
+          const zh = t('groupUnnamed') === ZH.groupUnnamed;
+          const sameYear = d.getFullYear() === now.getFullYear();
+          if (zh) return `${sameYear ? '' : `${d.getFullYear()}年`}${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
+          return `${d.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' })} ${hm}`;
+        };
         function AllTabsPanel({ list, st, states, tr, query, onQuery, onPick, onClose }) {
           const boxRef = useRef(null);
           const listRef = useRef(null);
@@ -2761,8 +2786,11 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             const card = { key: g.key, meta: g.meta, rows: [] };
             for (const id of ids) {
               const grp = st.groupOf[id] ? groupById.get(st.groupOf[id]) : null;
+              const summary = list.byId[id];
+              const at = summary && typeof summary.updatedAt === 'number' && Number.isFinite(summary.updatedAt) && summary.updatedAt > 0 ? summary.updatedAt : 0;
               const row = {
-                id, index: rows.length, title: titleOf(list.byId[id], tr), state: stateOf(id), cur: id === cur, pinned: pinned.has(id),
+                id, index: rows.length, title: titleOf(summary, tr), state: stateOf(id), cur: id === cur, pinned: pinned.has(id),
+                time: at ? talkStamp(at) : '', timeFull: at ? talkFull(at) : '',
                 group: grp ? { name: grp.name || tr('groupUnnamed'), color: colorOf(grp.color) } : null,
               };
               rows.push(row); card.rows.push(row);
@@ -2849,11 +2877,15 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                   onClick: () => onPick(r.id),
                 },
                   h('span', { className: 'dms-sig', 'data-state': r.state, 'aria-hidden': true }, h('i'), h('i'), h('i')),
-                  h('span', { className: 'dms-all-t' }, r.title),
-                  r.group ? h('span', { className: 'dms-all-grp', style: { '--gc': r.group.color } }, r.group.name) : null,
-                  h('span', { className: 'dms-all-st', 'data-state': r.state }, tr(ALL_STATE_KEY[r.state] || 'allStIdle')),
-                  r.cur ? h('span', { className: 'dms-all-cur' }, tr('allCurrent')) : null,
-                  r.pinned ? h('span', { className: 'dms-all-pin', title: tr('allPinned'), 'aria-hidden': true }, h(Icon.pin)) : null))))) :
+                  h('span', { className: 'dms-all-main' },
+                    h('span', { className: 'dms-all-top' },
+                      h('span', { className: 'dms-all-t' }, r.title),
+                      r.cur ? h('span', { className: 'dms-all-cur' }, tr('allCurrent')) : null,
+                      r.pinned ? h('span', { className: 'dms-all-pin', title: tr('allPinned'), 'aria-hidden': true }, h(Icon.pin)) : null),
+                    h('span', { className: 'dms-all-sub' },
+                      r.group ? h('span', { className: 'dms-all-grp', style: { '--gc': r.group.color } }, r.group.name) : null,
+                      h('span', { className: 'dms-all-st', 'data-state': r.state }, tr(ALL_STATE_KEY[r.state] || 'allStIdle')),
+                      r.time ? h('span', { className: 'dms-all-time', title: `${tr('allLastTalk')} ${r.timeFull}` }, h(Icon.clock), h('span', null, r.time)) : null))))))) :
                 h('div', { className: 'dms-all-e' }, allIds.length ? tr('allNoMatch').replace('{q}', String(query || '').trim()) : tr('allEmpty'))),
             h('div', { className: 'dms-stack-f' }, h('span', { className: 'dms-stack-hint' }, tr('allHint'))));
         }

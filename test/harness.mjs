@@ -23,7 +23,7 @@ const React = {
 export function makePage({ sessions, current, tabs, groups, groupOf, connect = 'ok', blankId = 'blank1', onStart = () => {}, status = {}, prefs, local = {} }) {
   const timers = [];
   const page = { now: 1_000_000, started: 0, connected: 0, opened: [], rows: sessions.map((r) => ({ ...r })), current };
-  const byId = () => Object.fromEntries(page.rows.map((r) => [r.id, { id: r.id, title: r.title || '', blank: !!r.blank, cwd: r.cwd, running: false, retainedBy: r.id === page.current ? { mainView: 1 } : {}, updatedAt: 0 }]));
+  const byId = () => Object.fromEntries(page.rows.map((r) => [r.id, { id: r.id, title: r.title || '', blank: !!r.blank, cwd: r.cwd, running: false, retainedBy: r.id === page.current ? { mainView: 1 } : {}, updatedAt: r.updatedAt || 0 }]));
   const statusMap = () => new Map(Object.entries(status).map(([id, s]) => [id, { running: undefined, pendingInteraction: undefined, completionUnread: false, ...s }]));
   const subs = new Set();
   page.list = () => ({ phase: 'ready', ids: page.rows.map((r) => r.id), byId: byId() });
