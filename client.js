@@ -25,6 +25,9 @@ window.__ModuleLoader__.load({
     const SNAP_H_MIN = 300;
     const SNAP_H_MAX = 900;
     const clampSnapH = (n) => Math.max(SNAP_H_MIN, Math.min(SNAP_H_MAX, Math.round(n)));
+    // a version unfolds / folds in place; keep these in step with the .dms-snap-x transitions in CSS
+    const SNAP_FOLD_OPEN_MS = 280;
+    const SNAP_FOLD_CLOSE_MS = 200;
     const SNAP_DEBOUNCE_MS = 2500;
     const OFFER_DELAY_MS = 4000;            // let the catalog load before offering the last strip back
     const OFFER_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -962,8 +965,18 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
 .dms-snap-r2{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;margin-top:4px;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-caption)}
 .dms-snap-c{flex:none;font-variant-numeric:tabular-nums}
 .dms-snap-c em{font-style:normal;color:var(--dms-warn)}
-@keyframes dms-snap-open{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
-.dms-snap-x{margin-top:9px;cursor:default;animation:dms-snap-open .16s ease-out}
+/* a version unfolds in place: its own height runs 0fr -> 1fr, so the rows below glide down instead of jumping;
+   the content inside fades and rises a beat later. Folding runs the same track backwards, a little faster.
+   These are transitions (not keyframes), so sweeping across the list mid-flight reverses from the current height. */
+.dms-snap-x{display:grid;grid-template-rows:0fr;pointer-events:none;transition:grid-template-rows .2s cubic-bezier(.4,0,.2,1)}
+.dms-snap-x[data-open]{grid-template-rows:1fr;pointer-events:auto;transition:grid-template-rows .28s cubic-bezier(.22,1,.36,1)}
+@starting-style{.dms-snap-x[data-open]{grid-template-rows:0fr}}
+.dms-snap-xin{min-height:0;overflow:hidden}
+.dms-snap-xc{padding-top:9px;cursor:default;opacity:0;transform:translateY(-6px);visibility:hidden;
+  transition:opacity .1s ease-out,transform .16s cubic-bezier(.4,0,.2,1),visibility 0s linear .2s}
+.dms-snap-x[data-open] > .dms-snap-xin > .dms-snap-xc{opacity:1;transform:none;visibility:visible;
+  transition:opacity .16s ease-out .05s,transform .28s cubic-bezier(.22,1,.36,1),visibility 0s}
+@starting-style{.dms-snap-x[data-open] > .dms-snap-xin > .dms-snap-xc{opacity:0;transform:translateY(-6px)}}
 /* the expanded version: one block per workspace in strip order, its tabs indented under it */
 .dms-snap-tree{display:grid;gap:6px;padding:8px;border-radius:11px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 3.5%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent)}
 .dms-snap-ws{--c:var(--dsw-alias-label-caption,#8a8f99);min-width:0}
@@ -2966,16 +2979,70 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           // position (and CSS scroll anchoring is off, so the browser cannot slide the view either).
           const [reveal, setReveal] = useState(0);
           const revealRow = () => setReveal((n) => n + 1);
+          const revealSeq = useRef(0);
           useEffect(() => {
             if (!reveal || !boxRef.current) return;
-            const box = boxRef.current.querySelector('.dms-snap-l');
-            const el = boxRef.current.querySelector('[data-sel]');
-            if (!box || !el) return;
-            const lr = box.getBoundingClientRect();
-            const er = el.getBoundingClientRect();
-            if (er.top < lr.top) box.scrollTop -= lr.top - er.top;
-            else if (er.bottom > lr.bottom) box.scrollTop += er.bottom - lr.bottom;
+            // the details grow over the transition, so keep the selected row (title and opened details) in view
+            // for the whole flight instead of measuring only the first frame
+            const seq = ++revealSeq.current;
+            const t0 = performance.now();
+            let raf = 0;
+            let stop = false;
+            const halt = () => { stop = true; };
+            const box0 = boxRef.current.querySelector('.dms-snap-l');
+            if (box0) {
+              box0.addEventListener('wheel', halt, { passive: true });
+              box0.addEventListener('pointerdown', halt, { passive: true });
+              box0.addEventListener('touchstart', halt, { passive: true });
+            }
+            const step = () => {
+              if (stop || seq !== revealSeq.current || !boxRef.current) return;
+              const box = boxRef.current.querySelector('.dms-snap-l');
+              const el = boxRef.current.querySelector('[data-sel]');
+              if (box && el) {
+                const lr = box.getBoundingClientRect();
+                const er = el.getBoundingClientRect();
+                if (er.top < lr.top) box.scrollTop -= lr.top - er.top;
+                else if (er.bottom > lr.bottom) box.scrollTop += er.bottom - lr.bottom;
+              }
+              if (performance.now() - t0 < SNAP_FOLD_OPEN_MS + 60) raf = requestAnimationFrame(step);
+            };
+            raf = requestAnimationFrame(step);
+            return () => {
+              cancelAnimationFrame(raf);
+              if (box0) {
+                box0.removeEventListener('wheel', halt);
+                box0.removeEventListener('pointerdown', halt);
+                box0.removeEventListener('touchstart', halt);
+              }
+            };
           }, [reveal]);
+          // Details that are folding shut stay mounted until their height has reached 0, so the transition
+          // has something to animate. Everything else is removed right after its fold finishes.
+          const keepRef = useRef(new Set());
+          const keepTimers = useRef(new Map());
+          const openIdRef = useRef(null);
+          const [, setSweep] = useState(0);
+          const openedId = rows[at] ? rows[at].id : null;
+          openIdRef.current = openedId;
+          if (openedId) keepRef.current.add(openedId);
+          useEffect(() => {
+            const timers = keepTimers.current;
+            for (const id of [...keepRef.current]) {
+              if (id === openIdRef.current || timers.has(id)) continue;
+              const timer = setTimeout(() => {
+                timers.delete(id);
+                if (openIdRef.current === id) return;
+                keepRef.current.delete(id);
+                setSweep((n) => n + 1);
+              }, SNAP_FOLD_CLOSE_MS + 60);
+              timers.set(id, timer);
+            }
+          }, [openedId]);
+          useEffect(() => () => {
+            for (const timer of keepTimers.current.values()) clearTimeout(timer);
+            keepTimers.current.clear();
+          }, []);
           // Hovering a row selects it, which also folds the row that was open before. When that row sits
           // above, folding it pulls everything below upward, so the hovered row would slide away from the
           // pointer (and the pointer would land on, and open, the next row). Keep the hovered row's top
@@ -3004,8 +3071,28 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             const list = boxRef.current.querySelector('.dms-snap-l');
             const el = boxRef.current.querySelector('[data-sel]');
             if (!list || !el) return;
-            const delta = el.getBoundingClientRect().top - a.top;
-            if (delta) list.scrollTop += delta;
+            // the row above folds shut gradually, so hold the hovered row's top for the whole flight: every
+            // frame that the shrinking row above pulls it upward, the list scrolls by the same amount
+            const t0 = performance.now();
+            let raf = 0;
+            let stop = false;
+            const halt = () => { stop = true; };
+            list.addEventListener('wheel', halt, { passive: true });
+            list.addEventListener('pointerdown', halt, { passive: true });
+            list.addEventListener('touchstart', halt, { passive: true });
+            const step = () => {
+              if (stop) return;
+              const delta = el.getBoundingClientRect().top - a.top;
+              if (Math.abs(delta) > .25) list.scrollTop += delta;
+              if (performance.now() - t0 < SNAP_FOLD_OPEN_MS + 40) raf = requestAnimationFrame(step);
+            };
+            raf = requestAnimationFrame(step);
+            return () => {
+              cancelAnimationFrame(raf);
+              list.removeEventListener('wheel', halt);
+              list.removeEventListener('pointerdown', halt);
+              list.removeEventListener('touchstart', halt);
+            };
           }, [at]);
           const startRename = (id, name) => { setRenaming(id); setDraft(name || ''); };
           const commitRename = () => { if (renaming) snapActions.rename(renaming, draft); setRenaming(null); };
@@ -3074,33 +3161,37 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               h('span', { className: 'dms-snap-c' }, fmt(tr('snapTabsN'), { n: sn.tabs.length }),
                 bands.length ? ` · ${fmt(tr('snapWsN'), { n: bands.length })}` : null,
                 avail < sn.tabs.length ? h('em', null, ` · ${fmt(tr('snapOffN'), { n: sn.tabs.length - avail })}`) : null)),
-            isSel ? h('div', { className: 'dms-snap-x' },
-              h('div', { className: 'dms-snap-tree' },
-                bands.map((b) => h('div', { key: b.key || '-', className: 'dms-snap-ws', style: { '--c': colorOf(b.color) } },
-                  h('div', { className: 'dms-snap-wsh' },
-                    h('i', { 'aria-hidden': true }),
-                    h('span', { className: 'dms-snap-wn', title: b.title }, b.title),
-                    h('b', null, String(b.tabs.length))),
-                  h('div', { className: 'dms-snap-ts' },
-                    b.tabs.map((x) => {
-                      const ok = live(x.id);
-                      const sum = list && list.byId ? list.byId[x.id] : undefined;
-                      return h('div', { key: x.id, className: 'dms-snap-t', 'data-off': ok ? undefined : '' },
-                        h('span', { className: 'dms-snap-tn' }, ok && sum ? titleOf(sum, tr) : (x.title || tr('untitled'))),
-                        sn.pinned.includes(x.id) ? h('span', { className: 'dms-snap-pin', 'aria-hidden': true }, h(Icon.pin)) : null,
-                        ok ? null : h('em', null, tr('snapOff')));
-                    }))))),
-              h('div', { className: 'dms-snap-acts' },
-                h('button', { type: 'button', className: 'dms-snap-b', 'data-primary': '', disabled: !avail, onClick: stop(() => restore(sn, false)) }, tr('snapReplace')),
-                h('button', { type: 'button', className: 'dms-snap-b', disabled: !avail, onClick: stop(() => restore(sn, true)) }, tr('snapAppend')),
-                h('span', { className: 'dms-snap-sp' }),
-                sn.kind === 'saved'
-                  ? h('button', { type: 'button', className: 'dms-snap-b', 'data-ghost': '', onClick: stop(() => startRename(sn.id, sn.name)) }, tr('rename'))
-                  : h('button', {
-                    type: 'button', className: 'dms-snap-b', 'data-ghost': '', title: tr('snapKeepHint'),
-                    onClick: stop(() => { const id = snapActions.keep(sn.id); const kept = id ? findSnap(id) : null; if (kept) { setSel(0); startRename(id, kept.name); } }),
-                  }, tr('snapKeep')),
-                h('button', { type: 'button', className: 'dms-snap-b', 'data-ghost': '', 'data-danger': '', onClick: stop(() => snapActions.remove(sn.id)) }, tr('snapDelete'))))
+            (isSel || keepRef.current.has(sn.id)) ? h('div', {
+              className: 'dms-snap-x', 'data-open': isSel ? '' : undefined, 'aria-hidden': isSel ? undefined : 'true',
+            },
+              h('div', { className: 'dms-snap-xin' },
+                h('div', { className: 'dms-snap-xc' },
+                  h('div', { className: 'dms-snap-tree' },
+                    bands.map((b) => h('div', { key: b.key || '-', className: 'dms-snap-ws', style: { '--c': colorOf(b.color) } },
+                      h('div', { className: 'dms-snap-wsh' },
+                        h('i', { 'aria-hidden': true }),
+                        h('span', { className: 'dms-snap-wn', title: b.title }, b.title),
+                        h('b', null, String(b.tabs.length))),
+                      h('div', { className: 'dms-snap-ts' },
+                        b.tabs.map((x) => {
+                          const ok = live(x.id);
+                          const sum = list && list.byId ? list.byId[x.id] : undefined;
+                          return h('div', { key: x.id, className: 'dms-snap-t', 'data-off': ok ? undefined : '' },
+                            h('span', { className: 'dms-snap-tn' }, ok && sum ? titleOf(sum, tr) : (x.title || tr('untitled'))),
+                            sn.pinned.includes(x.id) ? h('span', { className: 'dms-snap-pin', 'aria-hidden': true }, h(Icon.pin)) : null,
+                            ok ? null : h('em', null, tr('snapOff')));
+                        }))))),
+                  h('div', { className: 'dms-snap-acts' },
+                    h('button', { type: 'button', className: 'dms-snap-b', 'data-primary': '', disabled: !avail, onClick: stop(() => restore(sn, false)) }, tr('snapReplace')),
+                    h('button', { type: 'button', className: 'dms-snap-b', disabled: !avail, onClick: stop(() => restore(sn, true)) }, tr('snapAppend')),
+                    h('span', { className: 'dms-snap-sp' }),
+                    sn.kind === 'saved'
+                      ? h('button', { type: 'button', className: 'dms-snap-b', 'data-ghost': '', onClick: stop(() => startRename(sn.id, sn.name)) }, tr('rename'))
+                      : h('button', {
+                        type: 'button', className: 'dms-snap-b', 'data-ghost': '', title: tr('snapKeepHint'),
+                        onClick: stop(() => { const id = snapActions.keep(sn.id); const kept = id ? findSnap(id) : null; if (kept) { setSel(0); startRename(id, kept.name); } }),
+                      }, tr('snapKeep')),
+                    h('button', { type: 'button', className: 'dms-snap-b', 'data-ghost': '', 'data-danger': '', onClick: stop(() => snapActions.remove(sn.id)) }, tr('snapDelete'))))))
               : null);
           };
           return h('div', {
