@@ -116,6 +116,11 @@ window.__ModuleLoader__.load({
       snapOffer: 'Restore the {n} tabs from last time?', snapOfferGo: 'Restore', snapOfferView: 'Snapshots', snapView: 'View',
       snapSaveMenu: 'Save all open tabs as a snapshot', snapOpenMenu: 'Tab snapshots…', snapNamePh: 'Snapshot name',
       snapResize: 'Resize the snapshot panel', snapResizeHint: 'Drag to resize · double-click to fit the content',
+      allTitle: 'Tab list', allSub: 'Every open workspace and its tabs, with live status — click to switch', allButton: 'list every open workspace and tab',
+      allFilter: 'Filter tabs or workspaces…', allNoMatch: 'No tabs match “{q}”', allEmpty: 'No tabs are open',
+      allHint: '↑↓ move · Enter switch · Esc close', allCurrent: 'Current', allPinned: 'Pinned',
+      allWsCount: '{n} workspaces', allTabCount: '{n} tabs', allNeedCount: '{n} need you',
+      allStRunning: 'Running', allStAwaiting: 'Needs you', allStUnread: 'Unread', allStError: 'Failed', allStConnecting: 'Connecting', allStIdle: 'Idle', allStCold: 'Not loaded',
     };
     const ZH = {
       tablist: '已打开的会话', newSession: '新会话', untitled: '未命名会话', newTab: '新建会话标签',
@@ -170,6 +175,11 @@ window.__ModuleLoader__.load({
       snapOffer: '恢复上次的 {n} 个标签？', snapOfferGo: '恢复', snapOfferView: '查看快照', snapView: '查看',
       snapSaveMenu: '保存全部标签为快照', snapOpenMenu: '标签快照…', snapNamePh: '快照名称',
       snapResize: '调整快照面板高度', snapResizeHint: '拖动调整高度，双击恢复为自动',
+      allTitle: '标签列表', allSub: '所有已打开的工作区与标签，实时状态一目了然 · 点击直接切换', allButton: '列出所有工作区与标签',
+      allFilter: '筛选标签或工作区…', allNoMatch: '没有匹配“{q}”的标签', allEmpty: '还没有打开的标签',
+      allHint: '↑↓ 选择 · Enter 切换 · Esc 关闭', allCurrent: '当前', allPinned: '已固定',
+      allWsCount: '{n} 个工作区', allTabCount: '{n} 个标签', allNeedCount: '{n} 个需要你',
+      allStRunning: '运行中', allStAwaiting: '等你处理', allStUnread: '未读', allStError: '出错', allStConnecting: '连接中', allStIdle: '空闲', allStCold: '未常驻',
     };
     // group colours: hues spread around the wheel, each readable as a chip
     // fill with white text and as a thin underline on light and dark pages
@@ -534,6 +544,15 @@ window.__ModuleLoader__.load({
         h('rect', { key: 1, x: 1.5, y: 2.4, width: 13, height: 4.2, rx: 1.6, fill: 'currentColor', stroke: 'none' }),
         h('path', { key: 2, d: 'M3.5 10.2h9' }),
       ], 15),
+      // a magnifier for the tab list's filter
+      find: () => svg([h('circle', { key: 1, cx: 6.9, cy: 6.9, r: 3.9 }), h('path', { key: 2, d: 'M9.9 9.9 13.4 13.4' })]),
+      // a bulleted index: every open tab, grouped under its Workspace
+      list: () => svg([
+        h('circle', { key: 1, cx: 3.1, cy: 4, r: 0.95, fill: 'currentColor', stroke: 'none' }),
+        h('circle', { key: 2, cx: 3.1, cy: 8, r: 0.95, fill: 'currentColor', stroke: 'none' }),
+        h('circle', { key: 3, cx: 3.1, cy: 12, r: 0.95, fill: 'currentColor', stroke: 'none' }),
+        h('path', { key: 4, d: 'M6.2 4h6.9M6.2 8h6.9M6.2 12h6.9' }),
+      ]),
       // a stack of tab sheets with a bookmark: the strip kept for later
       snap: () => svg([
         h('path', { key: 1, d: 'M4.6 2.75h6.8' }),
@@ -969,6 +988,59 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
 .dms-snap-grip:hover::after,.dms-snap-grip[data-active]::after{background:var(--dms-accent)}
 .dms-snap-grip[data-active]::after{width:56px}
 .dms-snap-grip:focus-visible::after{background:var(--dms-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--dms-accent) 22%,transparent)}
+/* tab list: a live index of the strip. One card per open Workspace in its own colour; every tab a row with
+   the strip's own status mark and a plain-word state. Filter at the top, click a row to switch to that tab. */
+.dms-menu.dms-all{position:absolute;left:8px;right:auto;top:calc(100% + 8px);z-index:31;display:flex;flex-direction:column;width:min(436px,calc(100vw - 24px));max-width:none;max-height:calc(100vh - 64px);padding:0;overflow:hidden;outline:none;border-radius:16px;
+  background:radial-gradient(125% 80% at 100% 0%,color-mix(in srgb,var(--dms-accent) 8%,transparent),transparent 60%),var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-2,#fff));
+  box-shadow:0 0 0 .5px var(--dsw-alias-border-l2,rgba(127,127,127,.4)),0 1px 0 0 color-mix(in srgb,#fff 60%,transparent) inset,0 28px 56px -20px color-mix(in srgb,#000 42%,transparent),0 8px 18px -8px color-mix(in srgb,#000 18%,transparent);animation:dms-all-in .16s ease-out}
+@keyframes dms-all-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.dms-all-h{flex:none;display:flex;align-items:center;gap:11px;padding:14px 14px 11px}
+.dms-all-badge{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:11px;color:var(--dms-accent);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--dms-accent) 18%,transparent),color-mix(in srgb,var(--dms-accent) 9%,transparent));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dms-accent) 24%,transparent),0 4px 10px -6px color-mix(in srgb,var(--dms-accent) 60%,transparent)}
+.dms-all-badge svg{width:18px;height:18px}
+.dms-all-ttl{flex:1 1 auto;display:flex;flex-direction:column;gap:2px;min-width:0}
+.dms-all-ttl b{font-size:14px;font-weight:600;line-height:1.25;letter-spacing:.02em;color:var(--dsw-alias-label-primary)}
+.dms-all-ttl small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;line-height:1.4;color:var(--dsw-alias-label-caption);font-variant-numeric:tabular-nums}
+.dms-all-q{flex:none;display:flex;align-items:center;gap:7px;height:32px;margin:0 12px 10px;padding:0 10px;border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent);transition:background-color .12s ease,box-shadow .12s ease}
+.dms-all-q:focus-within{background:var(--dsw-alias-bg-base,#fff);box-shadow:inset 0 0 0 1.5px var(--dms-accent),0 0 0 3px color-mix(in srgb,var(--dms-accent) 16%,transparent)}
+.dms-all-q-ico{flex:none;display:grid;place-items:center;color:var(--dsw-alias-label-caption)}
+.dms-all-q-ico svg{width:13px;height:13px}
+.dms-all-in{flex:1 1 auto;min-width:0;height:100%;padding:0;border:0;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:1.4;outline:none}
+.dms-all-in::placeholder{color:var(--dsw-alias-label-caption)}
+.dms-all-l{flex:1 1 auto;min-height:0;overflow:auto;overflow-anchor:none;padding:1px 10px 8px;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dsw-alias-label-primary) 20%,transparent) transparent}
+.dms-all-l::-webkit-scrollbar{width:10px}
+.dms-all-l::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 18%,transparent);background-clip:content-box}
+.dms-all-ws{--c:var(--dsw-alias-label-caption,#8a8f99);flex:none;min-width:0;padding:8px 6px 6px;border-radius:12px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--c) 12%,transparent),color-mix(in srgb,var(--c) 3.5%,transparent) 62px,color-mix(in srgb,var(--c) 2%,transparent));
+  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--c) 26%,transparent)}
+.dms-all-wsh{display:flex;align-items:center;gap:8px;min-width:0;padding:1px 6px 6px}
+.dms-all-sw{flex:none;width:9px;height:9px;border-radius:3px;background:var(--c);box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 20%,transparent)}
+.dms-all-wn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:600;line-height:1.5;letter-spacing:.015em;color:var(--dsw-alias-label-primary)}
+.dms-all-wc{flex:none;margin-left:auto;min-width:20px;padding:0 6px;border-radius:999px;background:color-mix(in srgb,var(--c) 14%,transparent);color:color-mix(in srgb,var(--c) 72%,var(--dsw-alias-label-primary));font:600 10px/1.8 var(--dms-mono);text-align:center;font-variant-numeric:tabular-nums}
+.dms-all-rows{display:flex;flex-direction:column;gap:1px}
+.dms-all-r{position:relative;display:flex;align-items:center;gap:8px;width:100%;min-height:30px;padding:4px 8px 4px 7px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:1.45;text-align:left;cursor:pointer;outline:none;transition:background-color .12s ease,box-shadow .12s ease}
+.dms-all-r:hover{background:color-mix(in srgb,var(--c) 12%,transparent)}
+.dms-all-r:focus-visible{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--c) 55%,var(--dms-accent))}
+.dms-all-r[data-cur]{background:color-mix(in srgb,var(--dsw-alias-bg-base,#fff) 86%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 38%,transparent),0 4px 10px -8px color-mix(in srgb,#000 30%,transparent)}
+.dms-all-r[data-cur]::before{content:"";position:absolute;left:1px;top:8px;bottom:8px;width:3px;border-radius:3px;background:var(--c)}
+.dms-all-r[data-all-sel]{background:color-mix(in srgb,var(--dsw-alias-bg-base,#fff) 90%,var(--c) 6%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dms-accent) 42%,transparent)}
+.dms-all-r[data-all-sel][data-cur]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,var(--dms-accent) 20%),0 4px 10px -8px color-mix(in srgb,#000 30%,transparent)}
+.dms-all-r > .dms-sig{flex:none;margin-left:2px}
+.dms-all-t{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.dms-all-r[data-cur] .dms-all-t{font-weight:600}
+.dms-all-grp{flex:none;display:inline-flex;align-items:center;max-width:7.5em;height:17px;padding:0 6px;border-radius:999px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;line-height:1;color:color-mix(in srgb,var(--gc) 72%,var(--dsw-alias-label-primary));background:color-mix(in srgb,var(--gc) 12%,transparent)}
+.dms-all-st{flex:none;font-size:10.5px;line-height:1;letter-spacing:.01em;white-space:nowrap;color:var(--dsw-alias-label-caption);font-variant-numeric:tabular-nums}
+.dms-all-st[data-state=running],.dms-all-st[data-state=unread]{color:var(--dms-accent);font-weight:600}
+.dms-all-st[data-state=awaiting]{color:color-mix(in srgb,var(--dms-warn) 68%,var(--dsw-alias-label-primary));font-weight:600}
+.dms-all-st[data-state=error]{color:var(--dms-error);font-weight:600}
+.dms-all-st[data-state=connecting]{color:var(--dsw-alias-label-secondary)}
+.dms-all-st[data-state=idle],.dms-all-st[data-state=cold]{opacity:.7}
+.dms-all-cur{flex:none;display:inline-flex;align-items:center;height:17px;padding:0 6px;border-radius:999px;background:color-mix(in srgb,var(--dms-accent) 12%,transparent);color:var(--dms-accent);font-size:10px;font-weight:600;line-height:1;letter-spacing:.02em;white-space:nowrap}
+.dms-all-pin{flex:none;display:inline-grid;place-items:center;color:var(--dsw-alias-label-caption)}
+.dms-all-e{margin:2px 0 6px;padding:24px 14px;border-radius:12px;border:1px dashed color-mix(in srgb,var(--dsw-alias-label-primary) 16%,transparent);font-size:11.5px;line-height:1.55;text-align:center;color:var(--dsw-alias-label-caption)}
+.dms-all .dms-stack-f{flex:none;justify-content:center;padding:8px 12px 9px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 3%,transparent);box-shadow:inset 0 .5px 0 color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent)}
+.dms-all .dms-stack-hint{font-size:10.5px;letter-spacing:.02em;text-align:center}
 .dms-note[data-below]{top:calc(100% + 50px)}
 .dms-note-i{display:grid;place-items:center;color:var(--dms-accent)}
 .dms-offer-seat{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483000;display:flex;justify-content:center;pointer-events:none}
@@ -1033,6 +1105,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         const errors = createCell(new Map()); // id -> time its last run failed, cleared when its tab is opened
         const undoCell = createCell(null);    // { ids, at } — the batch the pill can bring back
         const stackCell = createCell(false);  // the closed-tab stack is open
+      const allOpenCell = createCell(false); // the tab list (every workspace and its open tabs) is open
+      const allQueryCell = createCell('');   // the tab list's filter text, kept while the panel is open
         const unreadSince = new Map(); // id -> when this page first showed it as unread
         ctx.effect(() => {
           if (!local) return undefined;
@@ -1573,7 +1647,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             return any;
           },
           forgetClosed(id) { store.set((s) => ({ ...s, closed: s.closed.filter((c) => c.id !== id) })); },
-          openStack() { snapOpen.set(false); stackCell.set(true); },
+          openStack() { snapOpen.set(false); allOpenCell.set(false); stackCell.set(true); },
           closeStack() { stackCell.set(false); },
           clearClosed() { store.set((s) => ({ ...s, closed: [] })); },
           reorder(id, toIndex) {
@@ -1978,7 +2052,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           return zh ? `${d.getMonth() + 1}月${d.getDate()}日 ${hm}` : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${hm}`;
         };
         const snapActions = {
-          open() { stackCell.set(false); snapSel.set(-1); snapOpen.set(true); },
+          open() { stackCell.set(false); allOpenCell.set(false); snapSel.set(-1); snapOpen.set(true); },
           close() { snapOpen.set(false); },
           toggle() { if (snapOpen.get()) snapOpen.set(false); else snapActions.open(); },
           /** Save without opening the panel (menu, Alt+Shift+S): the corner pill confirms it. */
@@ -2078,6 +2152,12 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             snapNote.set(null);
             if (id) snapActions.restore(id, 'replace', { noBackup: true });
           },
+        };
+        // ---------------- tab list: every open workspace, its tabs and their live status; click one to switch
+        const allActions = {
+          open() { stackCell.set(false); snapOpen.set(false); allQueryCell.set(''); allOpenCell.set(true); },
+          close() { allOpenCell.set(false); },
+          toggle() { if (allOpenCell.get()) allOpenCell.set(false); else allActions.open(); },
         };
         // auto-record the strip; titles arrive with the catalog, so the list counts as a change too
         ctx.effect(() => {
@@ -2628,6 +2708,134 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         const fmt = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && v[k] != null ? String(v[k]) : ''));
         const stripSig = (st) => snapSig({ tabs: st.tabs.map((id) => ({ id })), pinned: st.pinned, groups: st.groups, groupOf: st.groupOf });
 
+        // The tab list: one card per open Workspace (the strip's order, the Workspace's colour), each tab a
+        // row with its live status; clicking a row switches to that tab. A filter narrows by tab or Workspace.
+        // Unlike the snapshot panel this never persists anything: it is a live index of what the strip holds.
+        const ALL_STATE_KEY = { running: 'allStRunning', awaiting: 'allStAwaiting', unread: 'allStUnread', error: 'allStError', connecting: 'allStConnecting', idle: 'allStIdle', cold: 'allStCold' };
+        const ALL_NEED = new Set(['awaiting', 'error', 'unread']);
+        function AllTabsPanel({ list, st, states, tr, query, onQuery, onPick, onClose }) {
+          const boxRef = useRef(null);
+          const listRef = useRef(null);
+          const keyMove = useRef(false);
+          const [sel, setSel] = useState(-1);
+          const cur = currentOf(list);
+          const allIds = visibleTabs(list, st);
+          const pinned = new Set(st.pinned);
+          const groupById = new Map((st.groups || []).map((g) => [g.id, g]));
+          const wsv = wsView(list, st);
+          // every open tab under its Workspace, in the order that Workspace first shows up in the strip
+          const groups = [];
+          const byKey = new Map();
+          for (const id of allIds) {
+            const key = wsv.keyOf(id);
+            if (!byKey.has(key)) { const g = { key, meta: wsv.meta(key), ids: [] }; byKey.set(key, g); groups.push(g); }
+            byKey.get(key).ids.push(id);
+          }
+          // two Workspaces can share a folder name and therefore a hashed colour; step collisions on, like the strip
+          const usedColors = new Set();
+          for (const g of groups) {
+            const own = st.wsColor && st.wsColor[g.key];
+            if (own) { usedColors.add(g.meta.colorId); continue; }
+            let pick = g.meta.colorId;
+            if (usedColors.has(pick)) { const free = WS_COLORS.find((c) => !usedColors.has(c)); if (free) { pick = free; g.meta = { ...g.meta, colorId: free, color: colorOf(free) }; } }
+            usedColors.add(pick);
+          }
+          const stateOf = (id) => (states && states.get ? states.get(id) : undefined) || 'idle';
+          const q = String(query || '').trim().toLowerCase();
+          const hit = (text) => !q || String(text || '').toLowerCase().indexOf(q) >= 0;
+          const cards = [];
+          const rows = [];
+          for (const g of groups) {
+            const groupHit = hit(g.meta.title) || hit(g.key);
+            const ids = q && !groupHit ? g.ids.filter((id) => hit(titleOf(list.byId[id], tr))) : g.ids;
+            if (!ids.length) continue;
+            const card = { key: g.key, meta: g.meta, rows: [] };
+            for (const id of ids) {
+              const grp = st.groupOf[id] ? groupById.get(st.groupOf[id]) : null;
+              const row = {
+                id, index: rows.length, title: titleOf(list.byId[id], tr), state: stateOf(id), cur: id === cur, pinned: pinned.has(id),
+                group: grp ? { name: grp.name || tr('groupUnnamed'), color: colorOf(grp.color) } : null,
+              };
+              rows.push(row); card.rows.push(row);
+            }
+            cards.push(card);
+          }
+          const need = allIds.filter((id) => ALL_NEED.has(stateOf(id))).length;
+          const summary = [tr('allWsCount').replace('{n}', String(groups.length)), tr('allTabCount').replace('{n}', String(allIds.length))];
+          if (need) summary.push(tr('allNeedCount').replace('{n}', String(need)));
+          useLayoutEffect(() => { const el = boxRef.current; if (el && el.focus) el.focus({ preventScroll: true }); }, []);
+          useEffect(() => {
+            const down = (e) => {
+              const el = boxRef.current;
+              if (!el || el.contains(e.target)) return;
+              if (e.target && e.target.closest && e.target.closest('[data-all-toggle]')) return; // the toolbar button toggles itself
+              onClose();
+            };
+            window.addEventListener('pointerdown', down, true);
+            return () => window.removeEventListener('pointerdown', down, true);
+          }, []);
+          // keyboard moves: put focus on the row and scroll only the list, and only as far as needed
+          useEffect(() => {
+            if (!keyMove.current) return;
+            keyMove.current = false;
+            const box = listRef.current;
+            const el = boxRef.current && boxRef.current.querySelector('[data-all-sel]');
+            if (!el) return;
+            if (el.focus) el.focus({ preventScroll: true });
+            if (!box) return;
+            const lr = box.getBoundingClientRect();
+            const er = el.getBoundingClientRect();
+            if (er.top < lr.top) box.scrollTop -= lr.top - er.top;
+            else if (er.bottom > lr.bottom) box.scrollTop += er.bottom - lr.bottom;
+          }, [sel]);
+          const onKeyDown = (e) => {
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); return; }
+            if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter') return;
+            if (!rows.length) return;
+            const at = sel >= 0 && sel < rows.length ? sel : rows.findIndex((r) => r.cur);
+            if (e.key === 'Enter') { if (at >= 0) { e.preventDefault(); onPick(rows[at].id); } return; }
+            e.preventDefault();
+            const next = at < 0 ? (e.key === 'ArrowDown' ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
+            keyMove.current = true;
+            setSel(next);
+          };
+          return h('div', {
+            ref: boxRef, className: 'dms-menu dms-all', role: 'dialog', 'aria-label': tr('allTitle'), tabIndex: -1,
+            onKeyDown, onContextMenu: (e) => e.preventDefault(),
+          },
+            h('div', { className: 'dms-all-h' },
+              h('span', { className: 'dms-all-badge', 'aria-hidden': true }, h(Icon.list)),
+              h('div', { className: 'dms-all-ttl' }, h('b', null, tr('allTitle')), h('small', null, summary.join('  ·  ')))),
+            h('label', { className: 'dms-all-q' },
+              h('span', { className: 'dms-all-q-ico', 'aria-hidden': true }, h(Icon.find)),
+              h('input', {
+                type: 'text', className: 'dms-all-in', value: query || '', placeholder: tr('allFilter'), 'aria-label': tr('allFilter'),
+                spellCheck: false, autoComplete: 'off', onChange: (e) => onQuery(e.target.value),
+              })),
+            h('div', { ref: listRef, className: 'dms-all-l', role: 'listbox', 'aria-label': tr('allTitle') },
+              cards.length ? cards.map((card) => h('section', { key: card.key || '__other', className: 'dms-all-ws', style: { '--c': card.meta.color } },
+                h('div', { className: 'dms-all-wsh' },
+                  h('i', { className: 'dms-all-sw', 'aria-hidden': true }),
+                  h('span', { className: 'dms-all-wn' }, card.meta.title),
+                  h('b', { className: 'dms-all-wc' }, String(card.rows.length))),
+                h('div', { className: 'dms-all-rows' }, card.rows.map((r) => h('button', {
+                  key: r.id, type: 'button', role: 'option', className: 'dms-all-r', 'data-id': r.id, 'data-state': r.state,
+                  'data-cur': r.cur ? '' : undefined, 'data-all-sel': r.index === sel ? '' : undefined,
+                  'aria-selected': r.cur, title: r.title,
+                  onMouseEnter: () => { keyMove.current = false; setSel(r.index); },
+                  onFocus: () => { if (!keyMove.current) setSel(r.index); },
+                  onClick: () => onPick(r.id),
+                },
+                  h('span', { className: 'dms-sig', 'data-state': r.state, 'aria-hidden': true }, h('i'), h('i'), h('i')),
+                  h('span', { className: 'dms-all-t' }, r.title),
+                  r.group ? h('span', { className: 'dms-all-grp', style: { '--gc': r.group.color } }, r.group.name) : null,
+                  h('span', { className: 'dms-all-st', 'data-state': r.state }, tr(ALL_STATE_KEY[r.state] || 'allStIdle')),
+                  r.cur ? h('span', { className: 'dms-all-cur' }, tr('allCurrent')) : null,
+                  r.pinned ? h('span', { className: 'dms-all-pin', title: tr('allPinned'), 'aria-hidden': true }, h(Icon.pin)) : null))))) :
+                h('div', { className: 'dms-all-e' }, allIds.length ? tr('allNoMatch').replace('{q}', String(query || '').trim()) : tr('allEmpty'))),
+            h('div', { className: 'dms-stack-f' }, h('span', { className: 'dms-stack-hint' }, tr('allHint'))));
+        }
+
         // The snapshot panel: saved snapshots first (named, never expire), then the automatic timeline.
         // A row restores on click (Shift adds instead of replacing); the selected row unfolds into its tab list.
         function SnapPanel({ snaps, list, st, tr }) {
@@ -3163,6 +3371,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const stackOpen = useCell(stackCell);
           const snaps = useCell(snapCell);
           const snapIsOpen = useCell(snapOpen);
+          const allOpen = useCell(allOpenCell);
+          const allQuery = useCell(allQueryCell);
           const note = useCell(snapNote);
           useEffect(() => {
             if (!note) return undefined;
@@ -3933,6 +4143,11 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             onClose: () => stackCell.set(false),
           }) : null;
           const snapEl = snapIsOpen ? h(SnapPanel, { key: 'snap', snaps, list, st, tr: t }) : null;
+          const allEl = allOpen ? h(AllTabsPanel, {
+            list, st, states, tr: t, query: allQuery, onQuery: (v) => allQueryCell.set(v),
+            onPick: (id) => { allOpenCell.set(false); actions.activate(id); },
+            onClose: () => allOpenCell.set(false),
+          }) : null;
           const noteEl = note ? h(SnapNote, { note, tr: t, below: !!undoBatch }) : null;
 
           return h('div', {
@@ -3958,6 +4173,10 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             tabs.length ? tabNodes : h('span', { className: 'dms-empty' }, t('noTabs')))),
           h('div', { className: 'dms-tools' },
             h('button', { type: 'button', className: 'dms-btn', 'aria-label': t('newTab'), title: `${t('newTab')}  Alt+Shift+N`, onClick: () => actions.newSession(), onContextMenu: (e) => openMenuAt('strip', null, e.currentTarget, e) }, h(Icon.plus)),
+            h('button', {
+              type: 'button', className: 'dms-btn', 'data-all-toggle': '', 'aria-label': t('allTitle'), 'aria-haspopup': 'dialog', 'aria-expanded': allOpen,
+              'aria-pressed': allOpen, title: `${t('allTitle')} · ${t('allButton')}`, onClick: () => allActions.toggle(),
+            }, h(Icon.list)),
             h('button', {
               type: 'button', className: 'dms-btn', 'aria-label': t('stackTitle'), 'aria-haspopup': 'dialog', 'aria-expanded': stackOpen,
               title: `${t('stackTitle')}  Alt+Shift+T`, onClick: () => (stackOpen ? stackCell.set(false) : actions.openStack()),
@@ -4000,6 +4219,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           previewEl,
           stackEl,
           snapEl,
+          allEl,
           noteEl,
           menuEl);
         }

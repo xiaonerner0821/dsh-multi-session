@@ -22,7 +22,7 @@
   "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "README.md", "LICENSE"],
   "scripts": {
     "check": "node --check client.js && node --check index.js",
-    "test": "node test/close-last.test.mjs && node test/workspace-switch.test.mjs && node test/tabs.test.mjs && node test/attention.test.mjs && node test/snapshots.test.mjs",
+    "test": "node test/close-last.test.mjs && node test/workspace-switch.test.mjs && node test/tabs.test.mjs && node test/attention.test.mjs && node test/alltabs.test.mjs && node test/snapshots.test.mjs",
     "prepublishOnly": "npm run check && npm test"
   },
   "publishConfig": {
