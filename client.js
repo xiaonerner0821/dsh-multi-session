@@ -27,9 +27,9 @@ window.__ModuleLoader__.load({
     const clampSnapH = (n) => Math.max(SNAP_H_MIN, Math.min(SNAP_H_MAX, Math.round(n)));
     // a version unfolds / folds on an under-damped spring (see SnapFold in SnapPanel); the long window is
     // how long scroll follow may run while a spring is still visibly moving
-    const SNAP_SPRING_K = 300;
-    const SNAP_SPRING_C = 17;
-    const SNAP_SPRING_MS = 820;
+    const SNAP_SPRING_K = 340;
+    const SNAP_SPRING_C = 24;
+    const SNAP_SPRING_MS = 640;
     const SNAP_DEBOUNCE_MS = 2500;
     const OFFER_DELAY_MS = 4000;            // let the catalog load before offering the last strip back
     const OFFER_TTL_MS = 14 * 24 * 3600 * 1000;
