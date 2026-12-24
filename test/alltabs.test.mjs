@@ -114,4 +114,58 @@ const openList = (p) => { if (!p.node('dms-all')) p.clickNode(btnOf(p)); };
   check('5 reopening starts with a cleared filter', [q.nodes('dms-all-r').length, q.node('dms-all-in').props.value], [4, '']);
 }
 
+const dt = () => ({ effectAllowed: '', dropEffect: '', setData() {} });
+const pd = () => ({ preventDefault() {}, stopPropagation() {} });
+const atRect = (top, height) => ({ currentTarget: { getBoundingClientRect: () => ({ top, height }) } });
+
+// 6. Dragging a workspace card reorders workspaces everywhere and is remembered.
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'] });
+  openList(p);
+  check('6 workspaces start in strip order', p.nodes('dms-all-wn').map((n) => p.textOf(n)), ['工作区A', '工作区B']);
+  const heads = p.nodes('dms-all-wsh');
+  check('6 the workspace header is a drag source', heads[0].props.draggable, true);
+  heads[0].props.onDragStart({ dataTransfer: dt(), ...pd() });
+  let secs = p.nodes('dms-all-ws');
+  check('6 the dragged card says so', [secs[0].props['data-dragging'], secs[1].props['data-dragging']], ['', undefined]);
+  secs[1].props.onDragOver({ dataTransfer: { dropEffect: '' }, clientY: 80, ...atRect(0, 100), ...pd() });
+  secs = p.nodes('dms-all-ws');
+  check('6 the target card shows an after marker', [secs[0].props['data-drop'], secs[1].props['data-drop']], [undefined, 'after']);
+  secs[1].props.onDrop({ dataTransfer: dt(), ...pd() });
+  check('6 dropping after B puts B first', p.nodes('dms-all-wn').map((n) => p.textOf(n)), ['工作区B', '工作区A']);
+  check('6 the new workspace order is stored', p.prefs().wsOrder, ['w:wB', 'w:wA']);
+  check('6 rows stay with their workspace', p.nodes('dms-all-r').map((r) => r.props['data-id']), ['b1', 'a1', 'a2']);
+  // a stored order is used after reload
+  const q = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'], prefs: { wsOrder: ['w:wB', 'w:wA'] } });
+  openList(q);
+  check('6 a stored workspace order is restored', q.nodes('dms-all-wn').map((n) => q.textOf(n)), ['工作区B', '工作区A']);
+}
+
+// 7. Dragging a tab row reorders it inside its workspace; other workspaces and the filter do not accept drops.
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'] });
+  openList(p);
+  const first = p.nodes('dms-all-r').find((r) => r.props['data-id'] === 'a1');
+  check('7 a tab row is draggable', first.props.draggable, true);
+  first.props.onDragStart({ dataTransfer: dt(), ...pd() });
+  let rs = p.nodes('dms-all-r');
+  check('7 the dragged row says so', rs.find((r) => r.props['data-id'] === 'a1').props['data-dragging'], '');
+  // a row in another workspace refuses the drop
+  let refused = false;
+  rs.find((r) => r.props['data-id'] === 'b1').props.onDragOver({ dataTransfer: { dropEffect: '' }, clientY: 15, ...atRect(0, 40), preventDefault() { refused = true; }, stopPropagation() {} });
+  check('7 another workspace does not accept the tab', refused, false);
+  // the next row in the same workspace accepts it after its midpoint
+  rs = p.nodes('dms-all-r');
+  rs.find((r) => r.props['data-id'] === 'a2').props.onDragOver({ dataTransfer: { dropEffect: '' }, clientY: 35, ...atRect(0, 40), ...pd() });
+  rs = p.nodes('dms-all-r');
+  check('7 the after marker appears on the hovered row', rs.find((r) => r.props['data-id'] === 'a2').props['data-drop'], 'after');
+  rs.find((r) => r.props['data-id'] === 'a2').props.onDrop({ dataTransfer: dt(), ...pd() });
+  check('7 dropping it moves the dragged tab after its neighbour', p.state().tabs, ['a2', 'a1', 'b1']);
+  check('7 the drag state cleared', p.nodes('dms-all-r').every((r) => r.props['data-dragging'] === undefined && r.props['data-drop'] === undefined), true);
+  // filtering turns dragging off so hidden rows cannot become surprising drop targets
+  p.node('dms-all-in').props.onChange({ target: { value: 'A' } });
+  p.advance(200);
+  check('7 filtering disables dragging', [p.nodes('dms-all-wsh')[0].props.draggable, p.nodes('dms-all-r')[0].props.draggable], [false, false]);
+}
+
 report();

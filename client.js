@@ -123,7 +123,7 @@ window.__ModuleLoader__.load({
       snapResize: 'Resize the snapshot panel', snapResizeHint: 'Drag to resize · double-click to fit the content',
       allTitle: 'Tab list', allSub: 'Every open workspace and its tabs, with live status — click to switch', allButton: 'list every open workspace and tab',
       allFilter: 'Filter tabs or workspaces…', allNoMatch: 'No tabs match “{q}”', allEmpty: 'No tabs are open',
-      allHint: '↑↓ move · Enter switch · Esc close', allCurrent: 'Current', allPinned: 'Pinned',
+      allHint: '↑↓ move · Enter switch · drag to reorder · Esc close', allDragHint: 'Drag to reorder', allCurrent: 'Current', allPinned: 'Pinned',
       allWsCount: '{n} workspaces', allTabCount: '{n} tabs', allNeedCount: '{n} need you',
       allStRunning: 'Running', allStAwaiting: 'Needs you', allStUnread: 'Unread', allStError: 'Failed', allStConnecting: 'Connecting', allStIdle: 'Idle', allStCold: 'Not loaded',
       allLastTalk: 'Last conversation',
@@ -183,7 +183,7 @@ window.__ModuleLoader__.load({
       snapResize: '调整快照面板高度', snapResizeHint: '拖动调整高度，双击恢复为自动',
       allTitle: '标签列表', allSub: '所有已打开的工作区与标签，实时状态一目了然 · 点击直接切换', allButton: '列出所有工作区与标签',
       allFilter: '筛选标签或工作区…', allNoMatch: '没有匹配“{q}”的标签', allEmpty: '还没有打开的标签',
-      allHint: '↑↓ 选择 · Enter 切换 · Esc 关闭', allCurrent: '当前', allPinned: '已固定',
+      allHint: '↑↓ 选择 · Enter 切换 · 拖动排序 · Esc 关闭', allDragHint: '拖动排序', allCurrent: '当前', allPinned: '已固定',
       allWsCount: '{n} 个工作区', allTabCount: '{n} 个标签', allNeedCount: '{n} 个需要你',
       allStRunning: '运行中', allStAwaiting: '等你处理', allStUnread: '未读', allStError: '出错', allStConnecting: '连接中', allStIdle: '空闲', allStCold: '未常驻',
       allLastTalk: '最后对话',
@@ -273,15 +273,21 @@ window.__ModuleLoader__.load({
       if (v && isObj(v.wsCollapsed)) for (const k of Object.keys(v.wsCollapsed)) { if (v.wsCollapsed[k] === true && k.length < 400) wsCollapsed[k] = true; }
       const wsColor = {};
       if (v && isObj(v.wsColor)) for (const k of Object.keys(v.wsColor)) { if (k.length < 400 && GROUP_COLORS.some((c) => c.id === v.wsColor[k])) wsColor[k] = v.wsColor[k]; }
+      // explicit workspace order chosen by dragging in the tab list; unlisted workspaces follow in strip order
+      const wsOrder = [];
+      const seenWs = new Set();
+      if (v && Array.isArray(v.wsOrder)) for (const k of v.wsOrder) {
+        if (typeof k === 'string' && k.length < 400 && !seenWs.has(k)) { seenWs.add(k); wsOrder.push(k); }
+      }
       // where the bar sits in the conversation pane: at the very top (default, the browser's arrangement)
       // or under the session title row
       const layout = v && v.layout === 'stacked' ? 'stacked' : 'top';
       // tab snapshot panel height chosen by dragging its bottom edge; null = fit the content
       const snapHeight = v && typeof v.snapHeight === 'number' && Number.isFinite(v.snapHeight) ? clampSnapH(v.snapHeight) : null;
-      return { placement, titlebarHeight, barHeight, overflow, layout, bottomHidden: !!(v && v.bottomHidden), wsBands, wsCollapsed, wsColor, closed: sanitizeClosed(v && v.closed), snapHeight };
+      return { placement, titlebarHeight, barHeight, overflow, layout, bottomHidden: !!(v && v.bottomHidden), wsBands, wsCollapsed, wsColor, wsOrder, closed: sanitizeClosed(v && v.closed), snapHeight };
     }
     const pageOf = (s) => ({ tabs: s.tabs, pinned: s.pinned, seen: s.seen, current: s.current, groups: s.groups, groupOf: s.groupOf });
-    const prefsOf = (s) => ({ placement: s.placement, titlebarHeight: s.titlebarHeight, barHeight: s.barHeight, overflow: s.overflow, layout: s.layout, bottomHidden: s.bottomHidden, wsBands: s.wsBands, wsCollapsed: s.wsCollapsed, wsColor: s.wsColor, closed: s.closed, snapHeight: s.snapHeight });
+    const prefsOf = (s) => ({ placement: s.placement, titlebarHeight: s.titlebarHeight, barHeight: s.barHeight, overflow: s.overflow, layout: s.layout, bottomHidden: s.bottomHidden, wsBands: s.wsBands, wsCollapsed: s.wsCollapsed, wsColor: s.wsColor, wsOrder: s.wsOrder, closed: s.closed, snapHeight: s.snapHeight });
 
     // ------------------------------------------------------------------ tab snapshots (storage side)
     const SNAP_REASONS = ['auto', 'close', 'restore', 'manual'];
@@ -533,6 +539,7 @@ window.__ModuleLoader__.load({
     const svg = (children, size) => h('svg', { width: size || 14, height: size || 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: 'false' }, children);
     const Icon = {
       plus: () => svg([h('path', { key: 1, d: 'M8 3.25v9.5M3.25 8h9.5' })]),
+      grip: () => svg([5.25, 10.75].flatMap((x) => [4.25, 8, 11.75].map((y, j) => h('circle', { key: `${x}-${j}`, cx: x, cy: y, r: 0.95, fill: 'currentColor', stroke: 'none' }))), 12),
       close: () => svg([h('path', { key: 1, d: 'M4.5 4.5l7 7M11.5 4.5l-7 7' })], 12),
       pin: () => svg([h('path', { key: 1, d: 'M6 2.75h4M6.75 2.75v3.6L4.75 9h6.5l-2-2.65v-3.6M8 9v4.25' })], 12),
       history: () => svg([h('path', { key: 1, d: 'M2.75 8a5.25 5.25 0 1 0 1.6-3.78' }), h('path', { key: 2, d: 'M2.6 2.75v2.6h2.6' }), h('path', { key: 3, d: 'M8 5.25V8l1.9 1.3' })]),
@@ -1035,10 +1042,21 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
 .dms-all-l{flex:1 1 auto;min-height:0;overflow:auto;overflow-anchor:none;padding:1px 10px 8px;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dsw-alias-label-primary) 20%,transparent) transparent}
 .dms-all-l::-webkit-scrollbar{width:10px}
 .dms-all-l::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 18%,transparent);background-clip:content-box}
-.dms-all-ws{--c:var(--dsw-alias-label-caption,#8a8f99);flex:none;min-width:0;padding:8px 6px 6px;border-radius:12px;
+.dms-all-ws{--c:var(--dsw-alias-label-caption,#8a8f99);position:relative;flex:none;min-width:0;padding:8px 6px 6px;border-radius:12px;
   background:linear-gradient(180deg,color-mix(in srgb,var(--c) 12%,transparent),color-mix(in srgb,var(--c) 3.5%,transparent) 62px,color-mix(in srgb,var(--c) 2%,transparent));
   box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--c) 26%,transparent)}
-.dms-all-wsh{display:flex;align-items:center;gap:8px;min-width:0;padding:1px 6px 6px}
+.dms-all-ws[data-dragging]{opacity:.55}
+.dms-all-ws[data-drop=before]::before,.dms-all-ws[data-drop=after]::after{content:"";position:absolute;left:8px;right:8px;height:3px;border-radius:3px;background:var(--dms-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--dms-accent) 16%,transparent);z-index:2}
+.dms-all-ws[data-drop=before]::before{top:-6px}
+.dms-all-ws[data-drop=after]::after{bottom:-6px}
+.dms-all-wsh{display:flex;align-items:center;gap:8px;min-width:0;padding:1px 6px 6px;border-radius:8px}
+.dms-all-wsh[draggable=true]{cursor:grab;user-select:none}
+.dms-all-wsh[draggable=true]:active{cursor:grabbing}
+.dms-all-grip{flex:none;display:inline-grid;place-items:center;color:var(--dsw-alias-label-caption);opacity:.38;transition:opacity .12s ease,color .12s ease}
+.dms-all-grip svg{width:12px;height:12px;display:block}
+.dms-all-wsh:hover .dms-all-grip,.dms-all-r:hover .dms-all-grip,.dms-all-r[data-all-sel] .dms-all-grip{opacity:.78;color:var(--dsw-alias-label-secondary)}
+.dms-all-grip[data-off]{opacity:.15}
+.dms-all-ws[data-dragging] .dms-all-grip,.dms-all-r[data-dragging] .dms-all-grip{opacity:.9;color:var(--dms-accent)}
 .dms-all-sw{flex:none;width:9px;height:9px;border-radius:3px;background:var(--c);box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 20%,transparent)}
 .dms-all-wn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:600;line-height:1.5;letter-spacing:.015em;color:var(--dsw-alias-label-primary)}
 .dms-all-wc{flex:none;margin-left:auto;min-width:20px;padding:0 6px;border-radius:999px;background:color-mix(in srgb,var(--c) 14%,transparent);color:color-mix(in srgb,var(--c) 72%,var(--dsw-alias-label-primary));font:600 10px/1.8 var(--dms-mono);text-align:center;font-variant-numeric:tabular-nums}
@@ -1050,6 +1068,10 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
 .dms-all-r[data-cur]::before{content:"";position:absolute;left:1px;top:8px;bottom:8px;width:3px;border-radius:3px;background:var(--c)}
 .dms-all-r[data-all-sel]{background:color-mix(in srgb,var(--dsw-alias-bg-base,#fff) 90%,var(--c) 6%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dms-accent) 42%,transparent)}
 .dms-all-r[data-all-sel][data-cur]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,var(--dms-accent) 20%),0 4px 10px -8px color-mix(in srgb,#000 30%,transparent)}
+.dms-all-r[data-dragging]{opacity:.5}
+.dms-all-r[data-drop=before]::after,.dms-all-r[data-drop=after]::after{content:"";position:absolute;left:5px;right:5px;height:2px;border-radius:2px;background:var(--dms-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--dms-accent) 16%,transparent);z-index:2}
+.dms-all-r[data-drop=before]::after{top:-2px}
+.dms-all-r[data-drop=after]::after{bottom:-2px}
 .dms-all-r > .dms-sig{flex:none;margin:2px 0 0 2px}
 .dms-all-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
 .dms-all-top{display:flex;align-items:center;gap:6px;min-width:0}
@@ -1136,6 +1158,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         const stackCell = createCell(false);  // the closed-tab stack is open
       const allOpenCell = createCell(false); // the tab list (every workspace and its open tabs) is open
       const allQueryCell = createCell('');   // the tab list's filter text, kept while the panel is open
+      const allDragCell = createCell(null);  // the tab list's current drag: workspace card or tab row
         const unreadSince = new Map(); // id -> when this page first showed it as unread
         ctx.effect(() => {
           if (!local) return undefined;
@@ -1428,6 +1451,11 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             if (!by.has(key)) { const band = { key, meta: wsv.meta(key), ids: [], collapsed: false }; by.set(key, band); bands.push(band); }
             by.get(key).ids.push(id);
           }
+          // an explicit order (dragging workspaces in the tab list) wins; new workspaces fill in after, in strip order
+          if (s.wsOrder && s.wsOrder.length) {
+            const rank = new Map(s.wsOrder.map((k, i) => [k, i]));
+            bands.sort((a, b) => (rank.has(a.key) ? rank.get(a.key) : 1e9) - (rank.has(b.key) ? rank.get(b.key) : 1e9));
+          }
           // A lone Workspace is still named: the tag is how you know where you are, and hiding it for the
           // single-workspace case made the bar look different for no reason. Collapsing works the same way.
           const multi = bands.length > 0 && s.wsBands !== false;          for (const band of bands) {
@@ -1676,7 +1704,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             return any;
           },
           forgetClosed(id) { store.set((s) => ({ ...s, closed: s.closed.filter((c) => c.id !== id) })); },
-          openStack() { snapOpen.set(false); allOpenCell.set(false); stackCell.set(true); },
+          openStack() { snapOpen.set(false); allOpenCell.set(false); allDragCell.set(null); stackCell.set(true); },
           closeStack() { stackCell.set(false); },
           clearClosed() { store.set((s) => ({ ...s, closed: [] })); },
           reorder(id, toIndex) {
@@ -1860,6 +1888,14 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             });
           },
           setWsBands(v) { store.set((s) => ({ ...s, wsBands: !!v })); },
+          setWsOrder(order) {
+            const clean = [];
+            const seen = new Set();
+            for (const k of Array.isArray(order) ? order : []) {
+              if (typeof k === 'string' && k.length < 400 && !seen.has(k)) { seen.add(k); clean.push(k); }
+            }
+            store.set((s) => (JSON.stringify(s.wsOrder || []) === JSON.stringify(clean) ? s : { ...s, wsOrder: clean }));
+          },
           newSessionIn(key) {
             try { ctx.layout.selectPanel(null); } catch (_) { /* ignore */ }
             const wsId = key && key.slice(0, 2) === 'w:' ? key.slice(2) : undefined;
@@ -2190,8 +2226,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         };
         // ---------------- tab list: every open workspace, its tabs and their live status; click one to switch
         const allActions = {
-          open() { stackCell.set(false); snapOpen.set(false); allQueryCell.set(''); allOpenCell.set(true); },
-          close() { allOpenCell.set(false); },
+          open() { stackCell.set(false); snapOpen.set(false); allQueryCell.set(''); allDragCell.set(null); allOpenCell.set(true); },
+          close() { allDragCell.set(null); allOpenCell.set(false); },
           toggle() { if (allOpenCell.get()) allOpenCell.set(false); else allActions.open(); },
         };
         // auto-record the strip; titles arrive with the catalog, so the list counts as a change too
@@ -2769,6 +2805,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const listRef = useRef(null);
           const keyMove = useRef(false);
           const [sel, setSel] = useState(-1);
+          const drag = useCell(allDragCell);   // { kind: 'ws' | 'tab', key / id + ws, over, side }
+          const setDrag = (v) => allDragCell.set(v);
           const cur = currentOf(list);
           const allIds = visibleTabs(list, st);
           const pinned = new Set(st.pinned);
@@ -2781,6 +2819,11 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             const key = wsv.keyOf(id);
             if (!byKey.has(key)) { const g = { key, meta: wsv.meta(key), ids: [] }; byKey.set(key, g); groups.push(g); }
             byKey.get(key).ids.push(id);
+          }
+          // the workspace order chosen by dragging in this list wins; new workspaces follow in strip order
+          if (st.wsOrder && st.wsOrder.length) {
+            const rank = new Map(st.wsOrder.map((k, i) => [k, i]));
+            groups.sort((a, b) => (rank.has(a.key) ? rank.get(a.key) : 1e9) - (rank.has(b.key) ? rank.get(b.key) : 1e9));
           }
           // two Workspaces can share a folder name and therefore a hashed colour; step collisions on, like the strip
           const usedColors = new Set();
@@ -2866,6 +2909,66 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             keyMove.current = true;
             setSel(next);
           };
+          // HTML drag-and-drop: workspaces move as whole cards; tabs move inside their own card, staying in
+          // the same lane (pinned stays among pinned, a manual group stays together, loose tabs stay loose).
+          const sameLane = (a, b) => pinned.has(a) === pinned.has(b) && (st.groupOf[a] || '') === (st.groupOf[b] || '');
+          const startDrag = (e, data) => {
+            if (q) { e.preventDefault(); return; }
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = 'move';
+              try { e.dataTransfer.setData('text/plain', data.kind === 'tab' ? titleOf(list.byId[data.id], tr) : data.key); } catch (_) { /* ignore */ }
+            }
+            setDrag({ ...data, over: null, side: null });
+          };
+          const wsDragOver = (e, key) => {
+            const d = allDragCell.get();
+            if (!d || d.kind !== 'ws') return;
+            if (d.key === key) { if (d.over) setDrag({ ...d, over: null, side: null }); return; }
+            const r = e.currentTarget.getBoundingClientRect();
+            const side = e.clientY < r.top + r.height / 2 ? 'before' : 'after';
+            e.preventDefault(); e.stopPropagation();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+            if (d.over !== key || d.side !== side) setDrag({ ...d, over: key, side });
+          };
+          const wsDrop = (e, key) => {
+            const d = allDragCell.get();
+            if (!d || d.kind !== 'ws') return;
+            e.preventDefault(); e.stopPropagation();
+            if (d.key !== key) {
+              const order = groups.map((g) => g.key).filter((k) => k !== d.key);
+              const at = order.indexOf(key);
+              if (at >= 0) order.splice((d.side || 'before') === 'after' ? at + 1 : at, 0, d.key);
+              actions.setWsOrder(order);
+            }
+            setDrag(null);
+          };
+          const tabDragOver = (e, id, key) => {
+            const d = allDragCell.get();
+            if (!d || d.kind !== 'tab') return;
+            if (d.ws !== key || d.id === id || !sameLane(d.id, id)) {
+              if (d.over) setDrag({ ...d, over: null, side: null });
+              return;
+            }
+            const r = e.currentTarget.getBoundingClientRect();
+            const side = e.clientY < r.top + r.height / 2 ? 'before' : 'after';
+            e.preventDefault(); e.stopPropagation();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+            if (d.over !== id || d.side !== side) setDrag({ ...d, over: id, side });
+          };
+          const tabDrop = (e, id, key) => {
+            const d = allDragCell.get();
+            if (!d || d.kind !== 'tab' || d.ws !== key || d.id === id || !sameLane(d.id, id)) return;
+            e.preventDefault(); e.stopPropagation();
+            const from = st.tabs.indexOf(d.id);
+            if (from >= 0) {
+              const rest = st.tabs.slice();
+              rest.splice(from, 1);
+              const at = rest.indexOf(id) + (d.side === 'after' ? 1 : 0);
+              if (rest.indexOf(id) >= 0) actions.reorder(d.id, at);
+            }
+            setDrag(null);
+          };
+          const endDrag = () => setDrag(null);
           return h('div', {
             ref: boxRef, className: 'dms-menu dms-all', role: 'dialog', 'aria-label': tr('allTitle'), tabIndex: -1,
             onKeyDown, onContextMenu: (e) => e.preventDefault(),
@@ -2880,29 +2983,53 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                 spellCheck: false, autoComplete: 'off', onChange: (e) => onQuery(e.target.value),
               })),
             h('div', { ref: listRef, className: 'dms-all-l', role: 'listbox', 'aria-label': tr('allTitle') },
-              cards.length ? cards.map((card) => h('section', { key: card.key || '__other', className: 'dms-all-ws', style: { '--c': card.meta.color } },
-                h('div', { className: 'dms-all-wsh' },
-                  h('i', { className: 'dms-all-sw', 'aria-hidden': true }),
-                  h('span', { className: 'dms-all-wn' }, card.meta.title),
-                  h('b', { className: 'dms-all-wc' }, String(card.rows.length))),
-                h('div', { className: 'dms-all-rows' }, card.rows.map((r) => h('button', {
-                  key: r.id, type: 'button', role: 'option', className: 'dms-all-r', 'data-id': r.id, 'data-state': r.state,
-                  'data-cur': r.cur ? '' : undefined, 'data-all-sel': r.index === sel ? '' : undefined,
-                  'aria-selected': r.cur, title: r.title,
-                  onMouseEnter: () => { keyMove.current = false; setSel(r.index); },
-                  onFocus: () => { if (!keyMove.current) setSel(r.index); },
-                  onClick: () => onPick(r.id),
+              cards.length ? cards.map((card) => {
+                const wsDragging = drag && drag.kind === 'ws' && drag.key === card.key;
+                const wsDropSide = drag && drag.kind === 'ws' && drag.over === card.key && drag.key !== card.key ? drag.side : undefined;
+                const canDragWs = !q && groups.length > 1;
+                return h('section', {
+                  key: card.key || '__other', className: 'dms-all-ws', style: { '--c': card.meta.color },
+                  'data-dragging': wsDragging ? '' : undefined, 'data-drop': wsDropSide || undefined,
+                  onDragEnter: (e) => wsDragOver(e, card.key), onDragOver: (e) => wsDragOver(e, card.key), onDrop: (e) => wsDrop(e, card.key),
                 },
-                  h('span', { className: 'dms-sig', 'data-state': r.state, 'aria-hidden': true }, h('i'), h('i'), h('i')),
-                  h('span', { className: 'dms-all-main' },
-                    h('span', { className: 'dms-all-top' },
-                      h('span', { className: 'dms-all-t' }, r.title),
-                      r.cur ? h('span', { className: 'dms-all-cur' }, tr('allCurrent')) : null,
-                      r.pinned ? h('span', { className: 'dms-all-pin', title: tr('allPinned'), 'aria-hidden': true }, h(Icon.pin)) : null),
-                    h('span', { className: 'dms-all-sub' },
-                      r.group ? h('span', { className: 'dms-all-grp', style: { '--gc': r.group.color } }, r.group.name) : null,
-                      h('span', { className: 'dms-all-st', 'data-state': r.state }, tr(ALL_STATE_KEY[r.state] || 'allStIdle')),
-                      r.time ? h('span', { className: 'dms-all-time', title: `${tr('allLastTalk')} ${r.timeFull}` }, h(Icon.clock), h('span', null, r.time)) : null))))))) :
+                  h('div', {
+                    className: 'dms-all-wsh', draggable: canDragWs, title: tr('allDragHint'),
+                    onDragStart: (e) => startDrag(e, { kind: 'ws', key: card.key }), onDragEnd: endDrag,
+                  },
+                    h('span', { className: 'dms-all-grip', 'data-off': canDragWs ? undefined : '', 'aria-hidden': true }, h(Icon.grip)),
+                    h('i', { className: 'dms-all-sw', 'aria-hidden': true }),
+                    h('span', { className: 'dms-all-wn' }, card.meta.title),
+                    h('b', { className: 'dms-all-wc' }, String(card.rows.length))),
+                  h('div', { className: 'dms-all-rows' }, card.rows.map((r) => {
+                    const tabDragging = drag && drag.kind === 'tab' && drag.id === r.id;
+                    const dropSide = drag && drag.kind === 'tab' && drag.ws === card.key && drag.over === r.id && drag.id !== r.id ? drag.side : undefined;
+                    return h('button', {
+                      key: r.id, type: 'button', role: 'option', className: 'dms-all-r', 'data-id': r.id, 'data-state': r.state,
+                      'data-cur': r.cur ? '' : undefined, 'data-all-sel': r.index === sel ? '' : undefined,
+                      'data-dragging': tabDragging ? '' : undefined, 'data-drop': dropSide || undefined,
+                      'aria-selected': r.cur, title: r.title, draggable: !q,
+                      onMouseEnter: () => { keyMove.current = false; setSel(r.index); },
+                      onFocus: () => { if (!keyMove.current) setSel(r.index); },
+                      onClick: () => onPick(r.id),
+                      onDragStart: (e) => startDrag(e, { kind: 'tab', id: r.id, ws: card.key }),
+                      onDragEnter: (e) => tabDragOver(e, r.id, card.key),
+                      onDragOver: (e) => tabDragOver(e, r.id, card.key),
+                      onDrop: (e) => tabDrop(e, r.id, card.key),
+                      onDragEnd: endDrag,
+                    },
+                      h('span', { className: 'dms-sig', 'data-state': r.state, 'aria-hidden': true }, h('i'), h('i'), h('i')),
+                      h('span', { className: 'dms-all-main' },
+                        h('span', { className: 'dms-all-top' },
+                          h('span', { className: 'dms-all-t' }, r.title),
+                          r.cur ? h('span', { className: 'dms-all-cur' }, tr('allCurrent')) : null,
+                          r.pinned ? h('span', { className: 'dms-all-pin', title: tr('allPinned'), 'aria-hidden': true }, h(Icon.pin)) : null),
+                        h('span', { className: 'dms-all-sub' },
+                          r.group ? h('span', { className: 'dms-all-grp', style: { '--gc': r.group.color } }, r.group.name) : null,
+                          h('span', { className: 'dms-all-st', 'data-state': r.state }, tr(ALL_STATE_KEY[r.state] || 'allStIdle')),
+                          r.time ? h('span', { className: 'dms-all-time', title: `${tr('allLastTalk')} ${r.timeFull}` }, h(Icon.clock), h('span', null, r.time)) : null)),
+                      h('span', { className: 'dms-all-grip', 'data-off': q ? '' : undefined, 'aria-hidden': true }, h(Icon.grip)));
+                  })));
+              }) :
                 h('div', { className: 'dms-all-e' }, allIds.length ? tr('allNoMatch').replace('{q}', String(query || '').trim()) : tr('allEmpty'))),
             h('div', { className: 'dms-stack-f' }, h('span', { className: 'dms-stack-hint' }, tr('allHint'))));
         }
@@ -4367,8 +4494,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const snapEl = snapIsOpen ? h(SnapPanel, { key: 'snap', snaps, list, st, tr: t }) : null;
           const allEl = allOpen ? h(AllTabsPanel, {
             list, st, states, tr: t, query: allQuery, onQuery: (v) => allQueryCell.set(v),
-            onPick: (id) => { allOpenCell.set(false); actions.activate(id); },
-            onClose: () => allOpenCell.set(false),
+            onPick: (id) => { allDragCell.set(null); allOpenCell.set(false); actions.activate(id); },
+            onClose: () => { allDragCell.set(null); allOpenCell.set(false); },
           }) : null;
           const noteEl = note ? h(SnapNote, { note, tr: t, below: !!undoBatch }) : null;
 
