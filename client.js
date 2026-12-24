@@ -1170,6 +1170,9 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
       const allQueryCell = createCell('');   // the tab list's filter text, kept while the panel is open
       const allDragCell = createCell(null);  // the tab list's current drag: workspace card or tab row
       const allSelCell = createCell(-1);     // the tab list row highlighted by hover or keyboard; -1 = none
+      // workspace the user folded by hand in this opening; on every opening the current tab's workspace is
+      // unfolded automatically so the current tab can be brought into view
+      const allFoldDismissCell = createCell(null);
         const unreadSince = new Map(); // id -> when this page first showed it as unread
         ctx.effect(() => {
           if (!local) return undefined;
@@ -2245,8 +2248,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         };
         // ---------------- tab list: every open workspace, its tabs and their live status; click one to switch
         const allActions = {
-          open() { stackCell.set(false); snapOpen.set(false); allQueryCell.set(''); allDragCell.set(null); allSelCell.set(-1); allOpenCell.set(true); },
-          close() { allDragCell.set(null); allSelCell.set(-1); allOpenCell.set(false); },
+          open() { stackCell.set(false); snapOpen.set(false); allQueryCell.set(''); allDragCell.set(null); allSelCell.set(-1); allFoldDismissCell.set(null); allOpenCell.set(true); },
+          close() { allDragCell.set(null); allSelCell.set(-1); allFoldDismissCell.set(null); allOpenCell.set(false); },
           toggle() { if (allOpenCell.get()) allOpenCell.set(false); else allActions.open(); },
         };
         // auto-record the strip; titles arrive with the catalog, so the list counts as a change too
@@ -2827,6 +2830,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const setSel = (v) => allSelCell.set(v);
           const drag = useCell(allDragCell);   // { kind: 'ws' | 'tab', key / id + ws, over, side }
           const setDrag = (v) => allDragCell.set(v);
+          const foldDismiss = useCell(allFoldDismissCell);
+          const setFoldDismiss = (v) => allFoldDismissCell.set(v);
           const cur = currentOf(list);
           const allIds = visibleTabs(list, st);
           const pinned = new Set(st.pinned);
@@ -2859,12 +2864,15 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const hit = (text) => !q || String(text || '').toLowerCase().indexOf(q) >= 0;
           const cards = [];
           const rows = [];
+          const curKey = cur ? wsv.keyOf(cur) : null;
           for (const g of groups) {
             const groupHit = hit(g.meta.title) || hit(g.key);
             const ids = q && !groupHit ? g.ids.filter((id) => hit(titleOf(list.byId[id], tr))) : g.ids;
             if (!ids.length) continue;
             // folded only while not filtering: a search always reveals matching rows inside every workspace
-            const collapsed = !q && !!(st.allCollapsed && st.allCollapsed[g.key]);
+            const storedCollapsed = !!(st.allCollapsed && st.allCollapsed[g.key]);
+            const autoUnfold = g.key === curKey && foldDismiss !== g.key;
+            const collapsed = !q && storedCollapsed && !autoUnfold;
             const card = { key: g.key, meta: g.meta, rows: [], collapsed };
             for (const id of ids) {
               const grp = st.groupOf[id] ? groupById.get(st.groupOf[id]) : null;
@@ -2884,6 +2892,16 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const summary = [tr('allWsCount').replace('{n}', String(groups.length)), tr('allTabCount').replace('{n}', String(allIds.length))];
           if (need) summary.push(tr('allNeedCount').replace('{n}', String(need)));
           useLayoutEffect(() => { const el = boxRef.current; if (el && el.focus) el.focus({ preventScroll: true }); }, []);
+          // opening the list brings the current tab into view (a filtered or folded list still shows it)
+          useLayoutEffect(() => {
+            const box = listRef.current;
+            const el = boxRef.current && boxRef.current.querySelector('.dms-all-r[data-cur]');
+            if (!box || !el) return;
+            const lr = box.getBoundingClientRect();
+            const er = el.getBoundingClientRect();
+            if (er.top < lr.top) box.scrollTop -= lr.top - er.top;
+            else if (er.bottom > lr.bottom) box.scrollTop += er.bottom - lr.bottom;
+          }, []);
           // open right under the list button: its left edge lines up with the button's, kept on screen
           useLayoutEffect(() => {
             const el = boxRef.current;
@@ -3022,7 +3040,19 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                     h('button', {
                       type: 'button', className: 'dms-all-fold', 'aria-expanded': !card.collapsed,
                       title: card.collapsed ? tr('allUnfold') : tr('allFold'),
-                      onClick: (e) => { e.stopPropagation(); setSel(-1); actions.setAllWsCollapsed(card.key, !card.collapsed); },
+                      onClick: (e) => {
+                        e.stopPropagation();
+                        setSel(-1);
+                        if (card.collapsed) {
+                          if (foldDismiss === card.key) setFoldDismiss(null);
+                          actions.setAllWsCollapsed(card.key, false);
+                        } else {
+                          // a current workspace that was only auto-unfolded is hidden again by remembering the
+                          // manual fold, without touching the others
+                          if (card.key === curKey) setFoldDismiss(card.key);
+                          actions.setAllWsCollapsed(card.key, true);
+                        }
+                      },
                     },
                       h('span', { className: 'dms-all-caret', 'data-open': card.collapsed ? undefined : '', 'aria-hidden': true }, h(Icon.chevron)),
                       h('i', { className: 'dms-all-sw', 'aria-hidden': true }),
@@ -4524,8 +4554,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const snapEl = snapIsOpen ? h(SnapPanel, { key: 'snap', snaps, list, st, tr: t }) : null;
           const allEl = allOpen ? h(AllTabsPanel, {
             list, st, states, tr: t, query: allQuery, onQuery: (v) => allQueryCell.set(v),
-            onPick: (id) => { allDragCell.set(null); allSelCell.set(-1); allOpenCell.set(false); actions.activate(id); },
-            onClose: () => { allDragCell.set(null); allSelCell.set(-1); allOpenCell.set(false); },
+            onPick: (id) => { allDragCell.set(null); allSelCell.set(-1); allFoldDismissCell.set(null); allOpenCell.set(false); actions.activate(id); },
+            onClose: () => { allDragCell.set(null); allSelCell.set(-1); allFoldDismissCell.set(null); allOpenCell.set(false); },
           }) : null;
           const noteEl = note ? h(SnapNote, { note, tr: t, below: !!undoBatch }) : null;
 

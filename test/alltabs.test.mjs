@@ -213,10 +213,23 @@ const atRect = (top, height) => ({ currentTarget: { getBoundingClientRect: () =>
   p.node('dms-all-in').props.onChange({ target: { value: '' } });
   p.advance(200);
   check('9 clearing the filter folds it again', [p.nodes('dms-all-r').map((r) => r.props['data-id']), p.nodes('dms-all-fold')[0].props['aria-expanded']], [['b1'], false]);
-  // a stored folded state is restored after reload
-  const q = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'], prefs: { allCollapsed: { 'w:wA': true } } });
+  // a stored folded state is restored after reload (for a workspace that does not hold the current tab)
+  const q = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'], prefs: { allCollapsed: { 'w:wB': true } } });
   openList(q);
-  check('9 a stored folded workspace is restored', [q.nodes('dms-all-r').map((r) => r.props['data-id']), q.nodes('dms-all-fold')[0].props['aria-expanded']], [['b1'], false]);
+  check('9 a stored folded workspace is restored', [q.nodes('dms-all-r').map((r) => r.props['data-id']), q.nodes('dms-all-fold').map((f) => f.props['aria-expanded'])], [['a1', 'a2'], [true, false]]);
+}
+
+// 10. Every opening unfolds the current tab's workspace so the current tab is visible; it can still be folded by hand.
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'], prefs: { allCollapsed: { 'w:wA': true } } });
+  openList(p);
+  check('10 a folded current workspace opens unfolded', [p.nodes('dms-all-r').map((r) => r.props['data-id']), p.nodes('dms-all-fold').map((f) => f.props['aria-expanded'])], [['a1', 'a2', 'b1'], [true, true]]);
+  check('10 the current row is marked for scrolling into view', p.nodes('dms-all-r').find((r) => r.props['data-cur'] !== undefined).props['data-id'], 'a1');
+  p.clickNode(p.nodes('dms-all-fold')[0]);
+  check('10 the current workspace can still be folded by hand', [p.nodes('dms-all-r').map((r) => r.props['data-id']), p.nodes('dms-all-fold')[0].props['aria-expanded']], [['b1'], false]);
+  p.clickNode(btnOf(p));
+  openList(p);
+  check('10 opening the list again unfolds it and reveals the current tab', [p.nodes('dms-all-r').map((r) => r.props['data-id']), p.nodes('dms-all-fold')[0].props['aria-expanded']], [['a1', 'a2', 'b1'], true]);
 }
 
 report();
