@@ -1052,7 +1052,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
 .dms-all-wsh{display:flex;align-items:center;gap:8px;min-width:0;padding:1px 6px 6px;border-radius:8px}
 .dms-all-wsh[draggable=true]{cursor:grab;user-select:none}
 .dms-all-wsh[draggable=true]:active{cursor:grabbing}
-.dms-all-grip{flex:none;display:inline-grid;place-items:center;color:var(--dsw-alias-label-caption);opacity:.38;transition:opacity .12s ease,color .12s ease}
+.dms-all-grip{flex:none;align-self:center;display:inline-grid;place-items:center;color:var(--dsw-alias-label-caption);opacity:.38;transition:opacity .12s ease,color .12s ease}
 .dms-all-grip svg{width:12px;height:12px;display:block}
 .dms-all-wsh:hover .dms-all-grip,.dms-all-r:hover .dms-all-grip,.dms-all-r[data-all-sel] .dms-all-grip{opacity:.78;color:var(--dsw-alias-label-secondary)}
 .dms-all-grip[data-off]{opacity:.15}
