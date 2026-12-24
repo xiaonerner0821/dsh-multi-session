@@ -25,11 +25,11 @@ window.__ModuleLoader__.load({
     const SNAP_H_MIN = 300;
     const SNAP_H_MAX = 900;
     const clampSnapH = (n) => Math.max(SNAP_H_MIN, Math.min(SNAP_H_MAX, Math.round(n)));
-    // a version unfolds / folds on an under-damped spring (see SnapFold in SnapPanel); the long window is
-    // how long scroll follow may run while a spring is still visibly moving
+    // a version unfolds / folds on a critically damped spring (see SnapFold in SnapPanel): smooth, no rebound;
+    // the long window is how long scroll follow may run while the spring is still visibly moving
     const SNAP_SPRING_K = 360;
-    const SNAP_SPRING_C = 30;
-    const SNAP_SPRING_MS = 540;
+    const SNAP_SPRING_C = 38;
+    const SNAP_SPRING_MS = 560;
     const SNAP_DEBOUNCE_MS = 2500;
     const OFFER_DELAY_MS = 4000;            // let the catalog load before offering the last strip back
     const OFFER_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -967,14 +967,14 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
 .dms-snap-r2{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;margin-top:4px;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-caption)}
 .dms-snap-c{flex:none;font-variant-numeric:tabular-nums}
 .dms-snap-c em{font-style:normal;color:var(--dms-warn)}
-/* a version unfolds in place on an under-damped spring: SnapPanel drives the wrapper's height every frame
-   (slight overshoot, then settle), and the content is scaled to that height so the bounce reads as jelly
-   squash-and-stretch instead of an empty gap. Folding runs the same spring back to zero; interrupted
-   flights keep their height and velocity, so sweeping the list mid-bounce reverses without a jump. */
+/* a version unfolds in place on a critically damped spring: SnapPanel drives the wrapper's height every
+   frame, easing smoothly to the content height with no overshoot or rebound. Folding runs the same spring
+   back to zero; interrupted flights keep their height and velocity, so sweeping the list mid-flight
+   reverses without a jump. */
 .dms-snap-x{height:0;overflow:hidden;pointer-events:none}
 .dms-snap-x[data-open]{pointer-events:auto}
 .dms-snap-xin{min-height:0}
-.dms-snap-xc{padding-top:9px;cursor:default;opacity:0;transform-origin:50% 0;will-change:transform,opacity}
+.dms-snap-xc{padding-top:9px;cursor:default;opacity:0}
 /* the expanded version: one block per workspace in strip order, its tabs indented under it */
 .dms-snap-tree{display:grid;gap:6px;padding:8px;border-radius:11px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 3.5%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent)}
 .dms-snap-ws{--c:var(--dsw-alias-label-caption,#8a8f99);min-width:0}
@@ -3021,9 +3021,9 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               }
             };
           }, [reveal]);
-          // A version unfolds / folds on an under-damped spring. Its height is the spring's position, and
-          // the content is scaled to that height so the overshoot stretches it like jelly instead of leaving
-          // an empty gap. Rows that are folding stay mounted until the spring reaches zero.
+          // A version unfolds / folds on a critically damped spring. Its height is the spring's position
+          // (clamped to the target so even an interrupted flight never visibly overshoots). Rows that are
+          // folding stay mounted until the spring reaches zero.
           const keepRef = useRef(new Set());
           const openIdRef = useRef(null);
           const foldRef = useRef(new Map());
@@ -3034,13 +3034,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           openIdRef.current = openedId;
           if (openedId) keepRef.current.add(openedId);
           const drawFold = (st) => {
-            const shown = Math.max(0, st.value);
+            const shown = st.target > 0 ? Math.max(0, Math.min(st.value, st.target)) : Math.max(0, st.value);
             st.el.style.height = shown.toFixed(2) + 'px';
-            const s = st.natural > 0 ? shown / st.natural : 0;
-            // only the bounce itself squashes / stretches the content a little; the first and last stretch
-            // of the flight simply reveals it by clipping, so the text never looks collapsed
-            const sy = s > 1 ? 1 + Math.min(0.09, (s - 1) * 0.5) : s > 0.9 ? 1 + (s - 1) * 0.3 : 1;
-            st.content.style.transform = `scaleY(${sy.toFixed(4)}) scaleX(${(1 + (1 - sy) * 0.2).toFixed(4)})`;
             st.content.style.opacity = Math.min(1, shown / 56).toFixed(3);
           };
           const runFolds = () => {
@@ -3068,7 +3063,6 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                 const closing = st.target === 0;
                 if (closing && value <= 0) {
                   st.el.style.height = '0px';
-                  st.content.style.transform = 'scaleY(0) scaleX(1.05)';
                   st.content.style.opacity = '0';
                   map.delete(id);
                   if (id !== openIdRef.current) { keepRef.current.delete(id); setSweep((n) => n + 1); }
@@ -3080,7 +3074,6 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                   st.moving = false;
                   if (st.target > 0) {
                     st.el.style.height = st.target + 'px';
-                    st.content.style.transform = 'none';
                     st.content.style.opacity = '1';
                   }
                   continue;
