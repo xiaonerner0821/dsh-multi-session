@@ -217,6 +217,14 @@ window.__ModuleLoader__.load({
     const local = (() => { try { return window.localStorage; } catch (_) { return null; } })();
     const session = (() => { try { return window.sessionStorage; } catch (_) { return null; } })();
     const strArr = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []);
+    const cleanWsOrder = (a) => {
+      const out = [];
+      const seen = new Set();
+      if (Array.isArray(a)) for (const k of a) {
+        if (typeof k === 'string' && k.length < 400 && !seen.has(k)) { seen.add(k); out.push(k); }
+      }
+      return out;
+    };
 
     // what belongs to this browser tab only
     function sanitizePage(v) {
@@ -277,11 +285,7 @@ window.__ModuleLoader__.load({
       const wsColor = {};
       if (v && isObj(v.wsColor)) for (const k of Object.keys(v.wsColor)) { if (k.length < 400 && GROUP_COLORS.some((c) => c.id === v.wsColor[k])) wsColor[k] = v.wsColor[k]; }
       // explicit workspace order chosen by dragging in the tab list; unlisted workspaces follow in strip order
-      const wsOrder = [];
-      const seenWs = new Set();
-      if (v && Array.isArray(v.wsOrder)) for (const k of v.wsOrder) {
-        if (typeof k === 'string' && k.length < 400 && !seenWs.has(k)) { seenWs.add(k); wsOrder.push(k); }
-      }
+      const wsOrder = cleanWsOrder(v && v.wsOrder);
       // where the bar sits in the conversation pane: at the very top (default, the browser's arrangement)
       // or under the session title row
       const layout = v && v.layout === 'stacked' ? 'stacked' : 'top';
@@ -316,6 +320,8 @@ window.__ModuleLoader__.load({
         reason: SNAP_REASONS.includes(v.reason) ? v.reason : 'auto',
         at, from: Number(v.from) || at, page: typeof v.page === 'string' ? v.page : '',
         tabs: page.tabs.map((id) => byId.get(id)), pinned: page.pinned, groups: page.groups, groupOf: page.groupOf, current: page.current,
+        // null on snapshots written before workspace order existed; they follow the live order
+        wsOrder: Array.isArray(v.wsOrder) ? cleanWsOrder(v.wsOrder) : null,
       };
     }
     function sanitizeSnaps(v) {
@@ -333,13 +339,26 @@ window.__ModuleLoader__.load({
         || writeJson(local, SNAPS_KEY, { saved: v.saved, auto: [] });
     }
     /** What makes two strips the same: the tabs in order, which are pinned, and how they are grouped. */
+    function snapWsOrder(sn) {
+      const keys = [];
+      const seen = new Set();
+      for (const x of sn.tabs || []) {
+        const k = x && typeof x.ws === 'string' ? x.ws : '';
+        if (!seen.has(k)) { seen.add(k); keys.push(k); }
+      }
+      const order = cleanWsOrder(sn.wsOrder);
+      if (!order.length) return keys;
+      const rank = new Map(order.map((k, i) => [k, i]));
+      return keys.slice().sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9));
+    }
     function snapSig(sn) {
       const pinned = new Set(sn.pinned || []);
       const gname = new Map((sn.groups || []).map((g) => [g.id, `${g.name}/${g.color}`]));
-      return (sn.tabs || []).map((x) => {
+      const tabs = (sn.tabs || []).map((x) => {
         const g = sn.groupOf && sn.groupOf[x.id];
         return `${x.id}${pinned.has(x.id) ? '^' : ''}${g ? `@${gname.get(g) || g}` : ''}`;
       }).join('|');
+      return `${tabs}#ws:${snapWsOrder(sn).join('\u0003')}`;
     }
 
     // other pages that have not said goodbye: live ones plus frozen / discarded ones (see OPEN_KEEP_MS)
@@ -1911,11 +1930,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             });
           },
           setWsOrder(order) {
-            const clean = [];
-            const seen = new Set();
-            for (const k of Array.isArray(order) ? order : []) {
-              if (typeof k === 'string' && k.length < 400 && !seen.has(k)) { seen.add(k); clean.push(k); }
-            }
+            const clean = cleanWsOrder(order);
             store.set((s) => (JSON.stringify(s.wsOrder || []) === JSON.stringify(clean) ? s : { ...s, wsOrder: clean }));
           },
           newSessionIn(key) {
@@ -2099,6 +2114,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           return sanitizeSnap({
             id: `s${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`, kind, reason, at: now, from: now, page: PAGE_ID,
             tabs, pinned: s.pinned, groups: s.groups, groupOf: s.groupOf, current: currentOf(list) || s.current,
+            wsOrder: s.wsOrder || [],
           });
         };
         const commitSnaps = (next) => {
@@ -2230,6 +2246,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               pinned: snap.pinned.filter((x) => ids.includes(x)),
               groups: snap.groups.map((g) => ({ ...g })),
               groupOf: { ...snap.groupOf },
+              wsOrder: Array.isArray(snap.wsOrder) ? cleanWsOrder(snap.wsOrder) : s.wsOrder,
             }));
             lastAutoSig = '';
             undoCell.set(null); // a "closed tabs — undo" pill from before no longer describes this strip
@@ -2286,8 +2303,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             const alive = alivePages();
             // another live window is open: this is a second window, not a restart
             if ([...alive].some((x) => x !== PAGE_ID)) return;
-            const mine = snapSig({ tabs: s.tabs.map((id) => ({ id })), pinned: s.pinned, groups: s.groups, groupOf: s.groupOf });
             const list = listSnap();
+            const mine = stripSig(s, list);
             const known = (list && list.byId && Object.keys(list.byId).length) ? (x) => !!list.byId[x] : () => true;
             // the newest record of a page that is gone and whose tabs are not all open here
             const offer = readSnaps().auto.find((a) => {
@@ -2799,7 +2816,10 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         }
 
         const fmt = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && v[k] != null ? String(v[k]) : ''));
-        const stripSig = (st) => snapSig({ tabs: st.tabs.map((id) => ({ id })), pinned: st.pinned, groups: st.groups, groupOf: st.groupOf });
+        const stripSig = (st, list) => {
+          const wsv = wsView(list, st);
+          return snapSig({ tabs: st.tabs.map((id) => ({ id, ws: wsv.keyOf(id) })), pinned: st.pinned, groups: st.groups, groupOf: st.groupOf, wsOrder: st.wsOrder });
+        };
 
         // The tab list: one card per open Workspace (the strip's order, the Workspace's colour), each tab a
         // row with its live status; clicking a row switches to that tab. A filter narrows by tab or Workspace.
@@ -3151,7 +3171,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           };
           const rows = [...snaps.saved, ...snaps.auto];
           const at = Math.min(sel, Math.max(0, rows.length - 1));
-          const curSig = stripSig(st);
+          const curSig = stripSig(st, list);
           // a page that has not loaded the catalog yet shows every saved tab as present
           const live = list && list.byId && Object.keys(list.byId).length ? (id) => !!list.byId[id] : () => true;
           useLayoutEffect(() => { const el = boxRef.current; if (el && el.focus) el.focus({ preventScroll: true }); }, []);
@@ -3388,6 +3408,12 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               const k = x.ws || '';
               if (!byKey.has(k)) { const b = { key: k, title: x.wsTitle || tr('wsOther'), color: x.wsColor || 'slate', tabs: [] }; byKey.set(k, b); bands.push(b); }
               byKey.get(k).tabs.push(x);
+            }
+            // workspace order recorded with the snapshot (same rule as the live strip)
+            const order = Array.isArray(sn.wsOrder) ? cleanWsOrder(sn.wsOrder) : cleanWsOrder(st.wsOrder);
+            if (order.length) {
+              const rank = new Map(order.map((k, i) => [k, i]));
+              bands.sort((a, b) => (rank.has(a.key) ? rank.get(a.key) : 1e9) - (rank.has(b.key) ? rank.get(b.key) : 1e9));
             }
             const same = snapSig(sn) === curSig;
             const label = sn.kind === 'saved' ? (sn.name || snapStamp(sn.at)) : tr('snapAuto');

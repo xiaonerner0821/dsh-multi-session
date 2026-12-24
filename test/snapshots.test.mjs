@@ -229,4 +229,66 @@ const noteButton = (p) => walk(p.node('dms-note').props.children).find((n) => n.
   check('10 legacy automatic records are folded to 20 on load', [lp.local(KEY).auto.length, lp.local(KEY).auto[0].id], [20, 'old24']);
 }
 
+// 11. Snapshots record, show and restore the workspace order instead of only deriving it from tab order.
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'], prefs: { wsOrder: ['w:wB', 'w:wA'] } });
+  openPanel(p);
+  p.clickNode(p.node('dms-snap-save'));
+  check('11 a saved snapshot records the workspace order', snaps(p).saved[0].wsOrder, ['w:wB', 'w:wA']);
+  check('11 the opened snapshot shows workspace blocks in that order', p.nodes('dms-snap-wsh').map((n) => p.textOf(n)), ['工作区B1', '工作区A2']);
+  check('11 the tabs stay in their workspaces', p.nodes('dms-snap-t').map((n) => p.textOf(n)), ['B 一', 'A 一', 'A 二']);
+}
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'] });
+  p.advance(3000);
+  const before = snaps(p).auto.length;
+  p.clickNode(p.nodes('dms-btn').find((b) => b.props['data-all-toggle'] !== undefined));
+  const dt = () => ({ effectAllowed: '', dropEffect: '', setData() {} });
+  const pd = () => ({ preventDefault() {}, stopPropagation() {} });
+  p.nodes('dms-all-wsh')[0].props.onDragStart({ dataTransfer: dt(), ...pd() });
+  let secs = p.nodes('dms-all-ws');
+  secs[1].props.onDragOver({ dataTransfer: { dropEffect: '' }, clientY: 80, currentTarget: { getBoundingClientRect: () => ({ top: 0, height: 100 }) }, ...pd() });
+  secs = p.nodes('dms-all-ws');
+  secs[1].props.onDrop({ dataTransfer: dt(), ...pd() });
+  p.advance(3000);
+  const auto = snaps(p).auto;
+  check('11 reordering workspaces records a new automatic version', auto.length, before + 1);
+  check('11 the automatic version carries the new workspace order', auto[0].wsOrder, ['w:wB', 'w:wA']);
+}
+{
+  const snap = {
+    id: 'ord', kind: 'saved', name: 'Ordered', at: 5, from: 5, page: 'old', reason: 'manual',
+    tabs: [
+      { id: 'a1', title: 'A 一', ws: 'w:wA', wsTitle: '工作区A', wsColor: 'blue' },
+      { id: 'a2', title: 'A 二', ws: 'w:wA', wsTitle: '工作区A', wsColor: 'blue' },
+      { id: 'b1', title: 'B 一', ws: 'w:wB', wsTitle: '工作区B', wsColor: 'teal' },
+    ],
+    pinned: [], groups: [], groupOf: {}, current: 'a1', wsOrder: ['w:wB', 'w:wA'],
+  };
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'b1'], prefs: { wsOrder: ['w:wA', 'w:wB'] }, local: { [KEY]: { saved: [snap], auto: [] } } });
+  openPanel(p);
+  p.nodes('dms-snap-i')[0].props.onMouseEnter({ clientX: 10, clientY: 20, currentTarget: { getBoundingClientRect: () => ({ top: 20 }) } });
+  p.clickNode(p.nodes('dms-snap-b').find((b) => b.props['data-primary'] !== undefined));
+  check('11 restoring a snapshot restores its workspace order', p.prefs().wsOrder, ['w:wB', 'w:wA']);
+  p.clickNode(noteButton(p));
+  check('11 undo brings the workspace order from before the restore back', p.prefs().wsOrder, ['w:wA', 'w:wB']);
+}
+{
+  // snapshots written before workspace order was recorded follow the live order
+  const legacy = {
+    id: 'leg', kind: 'saved', name: 'Legacy', at: 5, from: 5, page: 'old', reason: 'manual',
+    tabs: [
+      { id: 'a1', title: 'A 一', ws: 'w:wA', wsTitle: '工作区A', wsColor: 'blue' },
+      { id: 'b1', title: 'B 一', ws: 'w:wB', wsTitle: '工作区B', wsColor: 'teal' },
+    ],
+    pinned: [], groups: [], groupOf: {}, current: 'a1',
+  };
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'b1'], prefs: { wsOrder: ['w:wB', 'w:wA'] }, local: { [KEY]: { saved: [legacy], auto: [] } } });
+  openPanel(p);
+  p.nodes('dms-snap-i')[0].props.onMouseEnter({ clientX: 10, clientY: 20, currentTarget: { getBoundingClientRect: () => ({ top: 20 }) } });
+  check('11 a legacy snapshot follows the live workspace order', p.nodes('dms-snap-wsh').map((n) => p.textOf(n)), ['工作区B1', '工作区A1']);
+  p.clickNode(p.nodes('dms-snap-b').find((b) => b.props['data-primary'] !== undefined));
+  check('11 restoring a legacy snapshot keeps the live workspace order', p.prefs().wsOrder, ['w:wB', 'w:wA']);
+}
+
 report();
