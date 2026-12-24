@@ -188,4 +188,35 @@ const atRect = (top, height) => ({ currentTarget: { getBoundingClientRect: () =>
   check('8 and nothing stays outlined afterwards', p.nodes('dms-all-r').filter((r) => r.props['data-all-sel'] !== undefined).length, 0);
 }
 
+// 9. Workspace handles sit on the right like tab handles, and each workspace can fold and unfold.
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'] });
+  openList(p);
+  const head = p.nodes('dms-all-wsh')[0];
+  check('9 the workspace handle is the last thing on the header', String(head.props.children[head.props.children.length - 1].props.className).includes('dms-all-grip'), true);
+  let folds = p.nodes('dms-all-fold');
+  check('9 every workspace starts expanded', folds.map((f) => f.props['aria-expanded']), [true, true]);
+  p.clickNode(folds[0]);
+  check('9 folding hides only that workspace rows', [p.nodes('dms-all-r').map((r) => r.props['data-id']), p.nodes('dms-all-wc').map((n) => p.textOf(n))], [['b1'], ['2', '1']]);
+  folds = p.nodes('dms-all-fold');
+  check('9 the folded workspace says so', [folds[0].props['aria-expanded'], folds[1].props['aria-expanded']], [false, true]);
+  check('9 the folded state is remembered', p.prefs().allCollapsed, { 'w:wA': true });
+  p.clickNode(folds[0]);
+  check('9 unfolding brings its rows back', p.nodes('dms-all-r').map((r) => r.props['data-id']), ['a1', 'a2', 'b1']);
+  check('9 the remembered state is cleared', p.prefs().allCollapsed, {});
+  // filtering reveals matching rows inside a folded workspace, and clearing the filter folds it again
+  p.clickNode(p.nodes('dms-all-fold')[0]);
+  p.node('dms-all-in').props.onChange({ target: { value: 'A 一' } });
+  p.advance(200);
+  check('9 a filter reveals the folded workspace matches', p.nodes('dms-all-r').map((r) => r.props['data-id']), ['a1']);
+  check('9 while filtering it reads as expanded', p.nodes('dms-all-fold')[0].props['aria-expanded'], true);
+  p.node('dms-all-in').props.onChange({ target: { value: '' } });
+  p.advance(200);
+  check('9 clearing the filter folds it again', [p.nodes('dms-all-r').map((r) => r.props['data-id']), p.nodes('dms-all-fold')[0].props['aria-expanded']], [['b1'], false]);
+  // a stored folded state is restored after reload
+  const q = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'], prefs: { allCollapsed: { 'w:wA': true } } });
+  openList(q);
+  check('9 a stored folded workspace is restored', [q.nodes('dms-all-r').map((r) => r.props['data-id']), q.nodes('dms-all-fold')[0].props['aria-expanded']], [['b1'], false]);
+}
+
 report();
