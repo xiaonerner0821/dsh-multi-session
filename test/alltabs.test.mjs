@@ -168,4 +168,24 @@ const atRect = (top, height) => ({ currentTarget: { getBoundingClientRect: () =>
   check('7 filtering disables dragging', [p.nodes('dms-all-wsh')[0].props.draggable, p.nodes('dms-all-r')[0].props.draggable], [false, false]);
 }
 
+// 8. The hover outline belongs to the hovered row only and goes away when the pointer leaves it.
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'] });
+  openList(p);
+  const row = (id) => p.nodes('dms-all-r').find((r) => r.props['data-id'] === id);
+  check('8 no row is highlighted before hover', p.nodes('dms-all-r').filter((r) => r.props['data-all-sel'] !== undefined).length, 0);
+  row('a2').props.onMouseEnter();
+  check('8 hovering another tab outlines it', row('a2').props['data-all-sel'], '');
+  check('8 the current tab keeps its own mark', [row('a1').props['data-all-sel'], row('a1').props['data-cur']], [undefined, '']);
+  row('a2').props.onMouseLeave();
+  check('8 leaving that tab removes the outline', p.nodes('dms-all-r').filter((r) => r.props['data-all-sel'] !== undefined).length, 0);
+  // moving directly between rows keeps only the new one highlighted
+  row('a2').props.onMouseEnter();
+  row('a2').props.onMouseLeave();
+  row('b1').props.onMouseEnter();
+  check('8 only the currently hovered row is outlined', p.nodes('dms-all-r').filter((r) => r.props['data-all-sel'] !== undefined).map((r) => r.props['data-id']), ['b1']);
+  row('b1').props.onMouseLeave();
+  check('8 and nothing stays outlined afterwards', p.nodes('dms-all-r').filter((r) => r.props['data-all-sel'] !== undefined).length, 0);
+}
+
 report();

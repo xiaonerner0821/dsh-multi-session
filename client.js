@@ -1159,6 +1159,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
       const allOpenCell = createCell(false); // the tab list (every workspace and its open tabs) is open
       const allQueryCell = createCell('');   // the tab list's filter text, kept while the panel is open
       const allDragCell = createCell(null);  // the tab list's current drag: workspace card or tab row
+      const allSelCell = createCell(-1);     // the tab list row highlighted by hover or keyboard; -1 = none
         const unreadSince = new Map(); // id -> when this page first showed it as unread
         ctx.effect(() => {
           if (!local) return undefined;
@@ -2226,8 +2227,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         };
         // ---------------- tab list: every open workspace, its tabs and their live status; click one to switch
         const allActions = {
-          open() { stackCell.set(false); snapOpen.set(false); allQueryCell.set(''); allDragCell.set(null); allOpenCell.set(true); },
-          close() { allDragCell.set(null); allOpenCell.set(false); },
+          open() { stackCell.set(false); snapOpen.set(false); allQueryCell.set(''); allDragCell.set(null); allSelCell.set(-1); allOpenCell.set(true); },
+          close() { allDragCell.set(null); allSelCell.set(-1); allOpenCell.set(false); },
           toggle() { if (allOpenCell.get()) allOpenCell.set(false); else allActions.open(); },
         };
         // auto-record the strip; titles arrive with the catalog, so the list counts as a change too
@@ -2804,7 +2805,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const boxRef = useRef(null);
           const listRef = useRef(null);
           const keyMove = useRef(false);
-          const [sel, setSel] = useState(-1);
+          const sel = useCell(allSelCell);
+          const setSel = (v) => allSelCell.set(v);
           const drag = useCell(allDragCell);   // { kind: 'ws' | 'tab', key / id + ws, over, side }
           const setDrag = (v) => allDragCell.set(v);
           const cur = currentOf(list);
@@ -3009,6 +3011,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                       'data-dragging': tabDragging ? '' : undefined, 'data-drop': dropSide || undefined,
                       'aria-selected': r.cur, title: r.title, draggable: !q,
                       onMouseEnter: () => { keyMove.current = false; setSel(r.index); },
+                      onMouseLeave: () => { if (!keyMove.current && allSelCell.get() === r.index) setSel(-1); },
                       onFocus: () => { if (!keyMove.current) setSel(r.index); },
                       onClick: () => onPick(r.id),
                       onDragStart: (e) => startDrag(e, { kind: 'tab', id: r.id, ws: card.key }),
@@ -4494,8 +4497,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const snapEl = snapIsOpen ? h(SnapPanel, { key: 'snap', snaps, list, st, tr: t }) : null;
           const allEl = allOpen ? h(AllTabsPanel, {
             list, st, states, tr: t, query: allQuery, onQuery: (v) => allQueryCell.set(v),
-            onPick: (id) => { allDragCell.set(null); allOpenCell.set(false); actions.activate(id); },
-            onClose: () => { allDragCell.set(null); allOpenCell.set(false); },
+            onPick: (id) => { allDragCell.set(null); allSelCell.set(-1); allOpenCell.set(false); actions.activate(id); },
+            onClose: () => { allDragCell.set(null); allSelCell.set(-1); allOpenCell.set(false); },
           }) : null;
           const noteEl = note ? h(SnapNote, { note, tr: t, below: !!undoBatch }) : null;
 
