@@ -115,7 +115,7 @@ window.__ModuleLoader__.load({
       snapReplace: 'Replace current tabs', snapAppend: 'Add to current tabs', snapDelete: 'Delete', snapKeep: 'Keep',
       snapKeepHint: 'Move to Saved so it never expires',
       snapSame: 'same as now', snapReasonClose: 'page closed', snapReasonRestore: 'before restoring', snapThisPage: 'this page',
-      snapHint: 'Click replaces the current tabs · Shift+click adds them', snapToday: 'Today', snapYesterday: 'Yesterday',
+      snapHint: 'Hover or ↑↓ to preview · restore with the buttons inside', snapToday: 'Today', snapYesterday: 'Yesterday',
       snapRestored: 'Restored “{name}”', snapAppended: 'Added the tabs of “{name}”', snapNoted: 'Saved as “{name}”',
       snapNothing: 'There are no tabs to save', snapGone: 'None of these sessions are available right now',
       snapOffer: 'Restore the {n} tabs from last time?', snapOfferGo: 'Restore', snapOfferView: 'Snapshots', snapView: 'View',
@@ -175,7 +175,7 @@ window.__ModuleLoader__.load({
       snapReplace: '替换当前标签', snapAppend: '追加到当前', snapDelete: '删除', snapKeep: '保留',
       snapKeepHint: '移到“已保存”，不再自动过期',
       snapSame: '与当前相同', snapReasonClose: '关闭页面时', snapReasonRestore: '恢复前', snapThisPage: '本页',
-      snapHint: '单击替换当前标签 · Shift+单击追加', snapToday: '今天', snapYesterday: '昨天',
+      snapHint: '悬停或 ↑↓ 预览 · 展开后用按钮恢复', snapToday: '今天', snapYesterday: '昨天',
       snapRestored: '已恢复「{name}」', snapAppended: '已追加「{name}」的标签', snapNoted: '已保存为「{name}」',
       snapNothing: '没有可保存的标签', snapGone: '这个快照里的会话暂时都不可用',
       snapOffer: '恢复上次的 {n} 个标签？', snapOfferGo: '恢复', snapOfferView: '查看快照', snapView: '查看',
@@ -943,7 +943,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
 .dms-snap-grid{display:grid;gap:6px}
 .dms-snap-tl{position:relative;display:grid;gap:0;margin-left:6px;padding-left:18px}
 .dms-snap-tl::before{content:"";position:absolute;left:4.5px;top:8px;bottom:10px;width:1.5px;border-radius:2px;background:linear-gradient(to bottom,color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent),color-mix(in srgb,var(--dsw-alias-label-primary) 16%,transparent) 12%,color-mix(in srgb,var(--dsw-alias-label-primary) 16%,transparent) 86%,transparent)}
-.dms-snap-i{position:relative;display:block;width:100%;border-radius:12px;cursor:pointer;color:inherit;transition:background-color .14s ease,box-shadow .14s ease,transform .14s ease}
+.dms-snap-i{position:relative;display:block;width:100%;border-radius:12px;cursor:default;color:inherit;transition:background-color .14s ease,box-shadow .14s ease,transform .14s ease}
 .dms-snap-i[data-kind=saved]{padding:10px 11px 10px 15px;background:color-mix(in srgb,var(--dsw-alias-bg-base,#fff) 70%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--dsw-alias-label-primary) 12%,transparent),0 1px 2px 0 color-mix(in srgb,#000 6%,transparent)}
 .dms-snap-i[data-kind=saved]:hover{box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--dsw-alias-label-primary) 20%,transparent),0 5px 12px -7px color-mix(in srgb,#000 26%,transparent)}
 .dms-snap-i[data-kind=saved][data-sel]{background:var(--dsw-alias-bg-base,#fff);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dms-accent) 42%,transparent),0 12px 24px -14px color-mix(in srgb,#000 42%,transparent),0 2px 6px -3px color-mix(in srgb,#000 14%,transparent)}
@@ -3221,7 +3221,6 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               'data-sel': isSel ? '' : undefined, 'data-kind': sn.kind,
               title: tr('snapHint'),
               onMouseEnter: (e) => hoverRow(i, e),
-              onClick: (e) => { if (renaming !== sn.id) restore(sn, e.shiftKey); },
             },
             h('div', { className: 'dms-snap-r1' },
               renaming === sn.id
@@ -3268,7 +3267,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                         }))))),
                   h('div', { className: 'dms-snap-acts' },
                     h('button', { type: 'button', className: 'dms-snap-b', 'data-primary': '', disabled: !avail, onClick: stop(() => restore(sn, false)) }, tr('snapReplace')),
-                    h('button', { type: 'button', className: 'dms-snap-b', disabled: !avail, onClick: stop(() => restore(sn, true)) }, tr('snapAppend')),
+                    h('button', { type: 'button', className: 'dms-snap-b', 'data-append': '', disabled: !avail, onClick: stop(() => restore(sn, true)) }, tr('snapAppend')),
                     h('span', { className: 'dms-snap-sp' }),
                     sn.kind === 'saved'
                       ? h('button', { type: 'button', className: 'dms-snap-b', 'data-ghost': '', onClick: stop(() => startRename(sn.id, sn.name)) }, tr('rename'))

@@ -78,7 +78,8 @@ const noteButton = (p) => walk(p.node('dms-note').props.children).find((n) => n.
   check('3 strip changed', p.tabs(), ['a1']);
   openPanel(p);
   const row = p.nodes('dms-snap-i').find((n) => n.props['data-kind'] === 'saved');
-  row.props.onClick(ev());
+  check('3 the card itself has no click-to-restore handler', row.props.onClick, undefined);
+  p.clickNode(p.nodes('dms-snap-b').find((b) => b.props['data-primary'] !== undefined));
   check('3 restored the saved strip', p.tabs(), ['a1', 'a2', 'b1']);
   check('3 the strip before it is kept', snaps(p).auto.some((s) => idsOf(s).join() === 'a1'), true);
   const pill = p.node('dms-note');
@@ -96,7 +97,11 @@ const noteButton = (p) => walk(p.node('dms-note').props.children).find((n) => n.
   };
   const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1'], local: { [KEY]: { saved: [snap], auto: [] } } });
   openPanel(p);
-  p.nodes('dms-snap-i')[0].props.onClick(ev({ shiftKey: true }));
+  check('4 the row has no shift-click-to-append handler', p.nodes('dms-snap-i')[0].props.onClick, undefined);
+  p.nodes('dms-snap-i')[0].props.onMouseEnter({ clientX: 10, clientY: 20, currentTarget: { getBoundingClientRect: () => ({ top: 20 }) } });
+  const add = p.nodes('dms-snap-b').find((b) => b.props['data-append'] !== undefined);
+  check('4 the explicit add button is present', !!add, true);
+  p.clickNode(add);
   const st = p.state();
   check('4 appended after the open tab', st.tabs, ['a1', 'b1', 'b2']);
   check('4 the group came along', st.groups.map((g) => [g.name, g.color]), [['后端', 'teal']]);
