@@ -1192,6 +1192,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
       // workspace the user folded by hand in this opening; on every opening the current tab's workspace is
       // unfolded automatically so the current tab can be brought into view
       const allFoldDismissCell = createCell(null);
+      const allMenuCell = createCell(null);  // the tab list's right-click menu: { kind: 'tab' | 'ws', id, x, y }
         const unreadSince = new Map(); // id -> when this page first showed it as unread
         ctx.effect(() => {
           if (!local) return undefined;
@@ -2265,8 +2266,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
         };
         // ---------------- tab list: every open workspace, its tabs and their live status; click one to switch
         const allActions = {
-          open() { stackCell.set(false); snapOpen.set(false); allQueryCell.set(''); allDragCell.set(null); allSelCell.set(-1); allFoldDismissCell.set(null); allOpenCell.set(true); },
-          close() { allDragCell.set(null); allSelCell.set(-1); allFoldDismissCell.set(null); allOpenCell.set(false); },
+          open() { stackCell.set(false); snapOpen.set(false); allQueryCell.set(''); allDragCell.set(null); allSelCell.set(-1); allFoldDismissCell.set(null); allMenuCell.set(null); allOpenCell.set(true); },
+          close() { allDragCell.set(null); allSelCell.set(-1); allFoldDismissCell.set(null); allMenuCell.set(null); allOpenCell.set(false); },
           toggle() { if (allOpenCell.get()) allOpenCell.set(false); else allActions.open(); },
         };
         // auto-record the strip; titles arrive with the catalog, so the list counts as a change too
@@ -2692,9 +2693,10 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           // Rendered in place (not portalled) so theme tokens scoped to the app container still apply.
           return h('div', { ref, className: 'dms-menu', role: 'menu', 'aria-label': label, style: pos, onKeyDown, onContextMenu: (e) => e.preventDefault() }, children);
         }
-        const MenuItem = ({ label, hint, onSelect, disabled, checked, close, role, dot }) => h('button', {
+        const MenuItem = ({ label, hint, onSelect, disabled, checked, close, role, dot, act }) => h('button', {
           type: 'button', className: 'dms-mi', role: role || 'menuitem', disabled: !!disabled,
           'aria-checked': role === 'menuitemradio' ? !!checked : undefined,
+          'data-act': act,
           onClick: () => { close(); if (!disabled) onSelect(); },
         }, role === 'menuitemradio' ? h('span', { className: 'dms-mi-c' }, checked ? h(Icon.check) : null) : null,
         dot ? h('span', { className: 'dms-mi-dot', style: { '--dot': dot }, 'aria-hidden': true }) : null,
@@ -2852,6 +2854,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const setDrag = (v) => allDragCell.set(v);
           const foldDismiss = useCell(allFoldDismissCell);
           const setFoldDismiss = (v) => allFoldDismissCell.set(v);
+          const menu = useCell(allMenuCell);
+          const setMenu = (v) => allMenuCell.set(v);
           const cur = currentOf(list);
           const allIds = visibleTabs(list, st);
           const pinned = new Set(st.pinned);
@@ -3030,6 +3034,83 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             setDrag(null);
           };
           const endDrag = () => setDrag(null);
+          const toggleWsFold = (key, collapsed) => {
+            setSel(-1);
+            if (collapsed) {
+              if (foldDismiss === key) setFoldDismiss(null);
+              actions.setAllWsCollapsed(key, false);
+            } else {
+              // a current workspace that was only auto-unfolded is hidden again by remembering the manual fold
+              if (key === curKey) setFoldDismiss(key);
+              actions.setAllWsCollapsed(key, true);
+            }
+          };
+          const openAllMenu = (kind, id, ev) => {
+            ev.preventDefault(); ev.stopPropagation();
+            const r = ev.currentTarget.getBoundingClientRect();
+            const inside = ev.clientX >= r.left - 1 && ev.clientX <= r.right + 1 && ev.clientY >= r.top - 1 && ev.clientY <= r.bottom + 1;
+            const x = inside ? ev.clientX + 2 : r.left;
+            const y = inside ? Math.max(ev.clientY + 2, r.bottom + 2) : r.bottom + 4;
+            setMenu({ kind, id, x, y });
+          };
+          const closeMenu = () => setMenu(null);
+          const zh = tr('groupUnnamed') === ZH.groupUnnamed;
+          let menuEl = null;
+          if (menu) {
+            const close = closeMenu;
+            let items = [];
+            if (menu.kind === 'tab' && st.tabs.includes(menu.id)) {
+              const id = menu.id;
+              const i = st.tabs.indexOf(id);
+              const isPinned = pinned.has(id);
+              const pc = st.pinned.length;
+              const groupStart = isPinned ? 0 : pc;
+              const groupEnd = isPinned ? pc - 1 : st.tabs.length - 1;
+              const gid = st.groupOf[id];
+              const othersClosable = st.tabs.some((x) => x !== id && !pinned.has(x));
+              const rightClosable = st.tabs.slice(i + 1).some((x) => !pinned.has(x));
+              const others = st.groups.filter((g) => g.id !== gid);
+              items = [
+                h(MenuItem, { key: 'o', act: 'open', label: tr('open'), disabled: id === cur, onSelect: () => onPick(id), close }),
+                h(MenuItem, { key: 'p', act: 'pin', label: isPinned ? tr('unpin') : tr('pin'), onSelect: () => actions.togglePin(id), close }),
+                h(MenuItem, { key: 'n', act: 'new', label: tr('newTab'), onSelect: () => actions.newSession(id), close }),
+                h(MenuItem, { key: 'f', act: 'fork', label: tr('fork'), onSelect: () => actions.fork(id), close }),
+                h(Sep, { key: 's0' }),
+                h(MenuItem, { key: 'gn', act: 'group-new', label: tr('groupNew'), disabled: isPinned, onSelect: () => actions.groupNew([id]), close }),
+                ...(isPinned ? [] : others.length ? [h(Head, { key: 'gh' }, tr('groupAddTo')),
+                  ...others.slice(0, 8).map((g) => h(MenuItem, {
+                    key: `ga${g.id}`, act: 'group-add', dot: colorOf(g.color),
+                    label: g.name || `${tr('groupUnnamed')} · ${st.tabs.filter((x) => st.groupOf[x] === g.id).length}`,
+                    onSelect: () => actions.groupAdd(id, g.id), close,
+                  }))] : []),
+                gid ? h(MenuItem, { key: 'gr', act: 'group-remove', label: tr('groupRemove'), onSelect: () => actions.groupRemove(id), close }) : null,
+                h(Sep, { key: 's1' }),
+                h(MenuItem, { key: 'ml', act: 'left', label: tr('moveLeft'), disabled: i <= groupStart, onSelect: () => actions.shiftTab(id, -1), close }),
+                h(MenuItem, { key: 'mr', act: 'right', label: tr('moveRight'), disabled: i < 0 || i >= groupEnd, onSelect: () => actions.shiftTab(id, 1), close }),
+                h(Sep, { key: 's2' }),
+                h(MenuItem, { key: 'c', act: 'close', label: tr('close'), onSelect: () => actions.close([id]), close }),
+                h(MenuItem, { key: 'co', act: 'close-others', label: tr('closeOthers'), disabled: !othersClosable, onSelect: () => actions.closeOthers(id), close }),
+                gid ? h(MenuItem, { key: 'cgo', act: 'close-group-others', label: tr('closeGroupOthers'), onSelect: () => actions.closeGroupOthers(id), close }) : null,
+                h(MenuItem, { key: 'cr', act: 'close-right', label: tr('closeRight'), disabled: !rightClosable, onSelect: () => actions.closeRight(id), close }),
+              ];
+            } else if (menu.kind === 'ws') {
+              const key = menu.id;
+              const card = cards.find((c) => c.key === key);
+              const meta = card ? card.meta : wsv.meta(key);
+              const collapsed = !!(card && card.collapsed);
+              items = [
+                h(Head, { key: 'wh' }, `${tr('wsScope')} · ${meta.title}`),
+                h(MenuItem, { key: 'wn', act: 'ws-new', label: tr('wsNewSession'), onSelect: () => actions.newSessionIn(key), close }),
+                h(MenuItem, { key: 'wf', act: 'ws-fold', label: collapsed ? tr('allUnfold') : tr('allFold'), onSelect: () => toggleWsFold(key, collapsed), close }),
+                h(Sep, { key: 's0' }),
+                h(Head, { key: 'ch' }, tr('wsColor')),
+                h(Swatches, { key: 'sw', value: st.wsColor[key] || meta.colorId, zh, onPick: (c) => actions.wsSet(key, { color: c }), close }),
+                h(Sep, { key: 's1' }),
+                h(MenuItem, { key: 'wcl', act: 'ws-close-all', label: tr('wsCloseAll'), onSelect: () => actions.closeWs(key), close }),
+              ];
+            }
+            if (items.length) menuEl = h(Menu, { x: menu.x, y: menu.y, onClose: closeMenu, label: tr('allTitle') }, items);
+          }
           return h('div', {
             ref: boxRef, className: 'dms-menu dms-all', role: 'dialog', 'aria-label': tr('allTitle'), tabIndex: -1,
             onKeyDown, onContextMenu: (e) => e.preventDefault(),
@@ -3056,23 +3137,12 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                   h('div', {
                     className: 'dms-all-wsh', draggable: canDragWs, title: tr('allDragHint'),
                     onDragStart: (e) => startDrag(e, { kind: 'ws', key: card.key }), onDragEnd: endDrag,
+                    onContextMenu: (e) => openAllMenu('ws', card.key, e),
                   },
                     h('button', {
                       type: 'button', className: 'dms-all-fold', 'aria-expanded': !card.collapsed,
                       title: card.collapsed ? tr('allUnfold') : tr('allFold'),
-                      onClick: (e) => {
-                        e.stopPropagation();
-                        setSel(-1);
-                        if (card.collapsed) {
-                          if (foldDismiss === card.key) setFoldDismiss(null);
-                          actions.setAllWsCollapsed(card.key, false);
-                        } else {
-                          // a current workspace that was only auto-unfolded is hidden again by remembering the
-                          // manual fold, without touching the others
-                          if (card.key === curKey) setFoldDismiss(card.key);
-                          actions.setAllWsCollapsed(card.key, true);
-                        }
-                      },
+                      onClick: (e) => { e.stopPropagation(); toggleWsFold(card.key, card.collapsed); },
                     },
                       h('span', { className: 'dms-all-caret', 'data-open': card.collapsed ? undefined : '', 'aria-hidden': true }, h(Icon.chevron)),
                       h('i', { className: 'dms-all-sw', 'aria-hidden': true }),
@@ -3091,6 +3161,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                       onMouseLeave: () => { if (!keyMove.current && allSelCell.get() === r.index) setSel(-1); },
                       onFocus: () => { if (!keyMove.current) setSel(r.index); },
                       onClick: () => onPick(r.id),
+                      onContextMenu: (e) => openAllMenu('tab', r.id, e),
                       onDragStart: (e) => startDrag(e, { kind: 'tab', id: r.id, ws: card.key }),
                       onDragEnter: (e) => tabDragOver(e, r.id, card.key),
                       onDragOver: (e) => tabDragOver(e, r.id, card.key),
@@ -3111,7 +3182,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
                   })));
               }) :
                 h('div', { className: 'dms-all-e' }, allIds.length ? tr('allNoMatch').replace('{q}', String(query || '').trim()) : tr('allEmpty'))),
-            h('div', { className: 'dms-stack-f' }, h('span', { className: 'dms-stack-hint' }, tr('allHint'))));
+            h('div', { className: 'dms-stack-f' }, h('span', { className: 'dms-stack-hint' }, tr('allHint'))),
+            menuEl);
         }
 
         // The snapshot panel: saved snapshots first (named, never expire), then the automatic timeline.
@@ -4258,6 +4330,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const pc = tabs.filter((id) => pinnedSet.has(id)).length;
           const tabNodes = [];
           const wsMeta = new Map();
+          // before tabEl: pinned tabs are drawn first and already need the workspace view
+          const { bands, multi, wsv } = layoutBands(list, st);
           const tabEl = (id) => {
             const summary = list.byId[id];
             const isPinned = pinnedSet.has(id);
@@ -4301,7 +4375,6 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             ...pinnedIds.map(tabEl)));
           }
           const RANKG = { awaiting: 4, error: 3, running: 2, unread: 1 };
-          const { bands, multi, wsv } = layoutBands(list, st);
           const urgentOf = (ids) => { let u = null; for (const id of ids) { const s = states.get(id); if ((RANKG[s] || 0) > (RANKG[u] || 0)) u = s; } return u; };
           // one manual group as it appears inside one container (a band, or the whole strip)
           const groupNode = (gid, members) => {
@@ -4580,8 +4653,8 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           const snapEl = snapIsOpen ? h(SnapPanel, { key: 'snap', snaps, list, st, tr: t }) : null;
           const allEl = allOpen ? h(AllTabsPanel, {
             list, st, states, tr: t, query: allQuery, onQuery: (v) => allQueryCell.set(v),
-            onPick: (id) => { allDragCell.set(null); allSelCell.set(-1); allFoldDismissCell.set(null); allOpenCell.set(false); actions.activate(id); },
-            onClose: () => { allDragCell.set(null); allSelCell.set(-1); allFoldDismissCell.set(null); allOpenCell.set(false); },
+            onPick: (id) => { allDragCell.set(null); allSelCell.set(-1); allFoldDismissCell.set(null); allMenuCell.set(null); allOpenCell.set(false); actions.activate(id); },
+            onClose: () => { allDragCell.set(null); allSelCell.set(-1); allFoldDismissCell.set(null); allMenuCell.set(null); allOpenCell.set(false); },
           }) : null;
           const noteEl = note ? h(SnapNote, { note, tr: t, below: !!undoBatch }) : null;
 

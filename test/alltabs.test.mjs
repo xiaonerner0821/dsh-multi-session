@@ -232,4 +232,32 @@ const atRect = (top, height) => ({ currentTarget: { getBoundingClientRect: () =>
   check('10 opening the list again unfolds it and reveals the current tab', [p.nodes('dms-all-r').map((r) => r.props['data-id']), p.nodes('dms-all-fold')[0].props['aria-expanded']], [['a1', 'a2', 'b1'], true]);
 }
 
+// 11. Right-click menus: a tab row offers tab actions, a workspace header offers workspace actions.
+{
+  const p = makePage({ sessions: rows, current: 'a1', tabs: ['a1', 'a2', 'b1'], groups: [{ id: 'g1', name: '一组', color: 'violet', collapsed: false }], groupOf: { a2: 'g1' } });
+  openList(p);
+  const cm = (extra) => ({ preventDefault() {}, stopPropagation() {}, clientX: 30, clientY: 12, currentTarget: { getBoundingClientRect: () => ({ left: 0, right: 220, top: 0, bottom: 40 }) }, ...extra });
+  const row = (id) => p.nodes('dms-all-r').find((r) => r.props['data-id'] === id);
+  let prevented = false;
+  row('a2').props.onContextMenu(cm({ preventDefault() { prevented = true; } }));
+  check('11 right-clicking a tab opens its menu', [prevented, p.nodes('dms-mi').length > 0], [true, true]);
+  const tabActs = p.nodes('dms-mi').map((n) => n.props['data-act']);
+  check('11 the tab menu has the common actions', ['open', 'pin', 'new', 'fork', 'group-new', 'group-remove', 'left', 'right', 'close', 'close-others', 'close-group-others', 'close-right'].every((a) => tabActs.includes(a)), true);
+  check('11 another tab can be switched to', p.nodes('dms-mi').find((n) => n.props['data-act'] === 'open').props.disabled, false);
+  row('a1').props.onContextMenu(cm());
+  check('11 the current tab cannot be switched to itself', p.nodes('dms-mi').find((n) => n.props['data-act'] === 'open').props.disabled, true);
+  row('a2').props.onContextMenu(cm());
+  p.clickNode(p.nodes('dms-mi').find((n) => n.props['data-act'] === 'pin'));
+  check('11 choosing pin pins the tab and closes the menu', [p.state().pinned.includes('a2'), p.nodes('dms-mi').length], [true, 0]);
+  // workspace header menu
+  p.nodes('dms-all-wsh')[0].props.onContextMenu(cm());
+  check('11 right-clicking a workspace opens its menu', p.nodes('dms-mi').map((n) => n.props['data-act']), ['ws-new', 'ws-fold', 'ws-close-all']);
+  p.clickNode(p.nodes('dms-mi').find((n) => n.props['data-act'] === 'ws-fold'));
+  check('11 folding from the menu hides the workspace rows', [p.nodes('dms-all-r').map((r) => r.props['data-id']), p.nodes('dms-all-fold')[0].props['aria-expanded']], [['b1'], false]);
+  check('11 and the menu closed', p.nodes('dms-mi').length, 0);
+  p.nodes('dms-all-wsh')[0].props.onContextMenu(cm());
+  p.clickNode(p.nodes('dms-mi').find((n) => n.props['data-act'] === 'ws-fold'));
+  check('11 expanding from the menu brings the rows back', p.nodes('dms-all-r').map((r) => r.props['data-id']), ['a2', 'a1', 'b1']);
+}
+
 report();
