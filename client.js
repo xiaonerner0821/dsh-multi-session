@@ -653,6 +653,8 @@ window.__ModuleLoader__.load({
 /* shrink mode: every tab starts from the same width and gives up space equally; scrolling is only a last resort */
 .dms-strip[data-overflow=shrink] .dms-tabs{min-width:0;flex:1 1 auto}
 .dms-strip[data-overflow=shrink] .dms-tab{flex:0 1 176px;width:auto;min-width:34px;container:dms-tab/inline-size}
+/* a selected tab keeps room for its close button even when every other tab has shrunk to an icon */
+.dms-strip[data-overflow=shrink] .dms-tab[aria-selected=true]{min-width:72px}
 @container dms-tab (max-width:96px){.dms-key{display:none}}
 @container dms-tab (max-width:64px){.dms-label{display:none}.dms-unpin{display:none}.dms-sig{margin-left:auto}.dms-x{margin-right:auto}}
 @container dms-tab (max-width:48px){.dms-x{display:none}}
