@@ -1103,7 +1103,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
 .dms-all-r[data-drop=before]::after,.dms-all-r[data-drop=after]::after{content:"";position:absolute;left:5px;right:5px;height:2px;border-radius:2px;background:var(--dms-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--dms-accent) 16%,transparent);z-index:2}
 .dms-all-r[data-drop=before]::after{top:-2px}
 .dms-all-r[data-drop=after]::after{bottom:-2px}
-.dms-all-r > .dms-sig{flex:none;margin:2px 0 0 2px}
+.dms-all-r > .dms-sig{flex:none;align-self:center;margin:0 0 0 2px}
 .dms-all-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
 .dms-all-top{display:flex;align-items:center;gap:6px;min-width:0}
 .dms-all-sub{display:flex;align-items:center;gap:6px;min-width:0;min-height:16px}
