@@ -1,6 +1,6 @@
 {
   "name": "dsh-multitab",
-  "version": "0.9.17",
+  "version": "0.9.18",
   "description": "Multi-session tabs for DeepSeek Harness: switch between sessions in one window, keep background tabs warm, and see their run state at a glance.",
   "type": "module",
   "license": "MIT",
@@ -30,7 +30,7 @@
   },
   "keywords": ["dsh", "deepseek-harness", "dsh-plugin", "tabs", "multi-session"],
   "engines": {
-    "dsh": "^0.2.1-rc.1 || ^0.3.0-rc.1",
+    "dsh": "^0.2.1-rc.1 || ^0.3.0-rc.1 || ^0.4.0-rc.2",
     "node": ">=20"
   },
   "dsh": {
