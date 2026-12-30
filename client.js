@@ -640,7 +640,7 @@ window.__ModuleLoader__.load({
 /* A tab at rest is just its text: no fill, no outline, a short divider between neighbours, a soft
    rounded face on hover. The selected one becomes a piece of the page: filled, outlined, with two
    concave feet that flow into the hairline (or into the Workspace's rail). */
-.dms-tab{--dms-o:var(--dms-edge);--dms-ow:1px;--dms-R:8px;position:relative;isolation:isolate;flex:0 0 auto;display:flex;align-items:center;gap:6px;width:176px;min-width:96px;height:var(--dms-th);
+.dms-tab{--dms-o:var(--dms-edge);--dms-ow:1px;--dms-R:8px;position:relative;isolation:isolate;flex:0 1 auto;display:flex;align-items:center;gap:6px;width:auto;min-width:176px;max-width:32em;height:var(--dms-th);
   padding:0 5px 3px 12px;border-radius:8px 8px 0 0;cursor:default;color:var(--dms-ink);outline:none;transition:color .12s ease}
 .dms-tab + .dms-tab{margin-left:1px}
 .dms-tab:where(:not([aria-selected=true])) + .dms-tab:where(:not([aria-selected=true]))::before{content:"";position:absolute;left:-1px;top:calc(50% - 8.5px);width:1px;height:14px;
@@ -650,14 +650,23 @@ window.__ModuleLoader__.load({
 .dms-tab:where(:not([aria-selected=true])):hover::after{content:"";position:absolute;inset:0;border-radius:var(--dms-R) var(--dms-R) 0 0;background:var(--dms-face);z-index:-1;pointer-events:none}
 .dms-tab:hover::before,:where(.dms-tab:hover) + .dms-tab::before{opacity:0}
 .dms-tab:hover{color:var(--dms-text)}
-/* shrink mode: every tab starts from the same width and gives up space equally; scrolling is only a last resort */
+/* A tab is as wide as its title needs, and gives that width back when the bar runs out of room: in scroll
+   mode down to 176px and then sideways scrolling, in shrink mode all the way down to an icon. --dms-nat is
+   the width the title wants, measured after layout (a container query cannot do this: inline-size
+   containment makes the tab's own content contribute nothing to its width), so a tab never grows past its
+   own title while shorter neighbours stay short. */
+.dms-strip[data-overflow=shrink] .dms-scroll{flex:1 1 auto}
 .dms-strip[data-overflow=shrink] .dms-tabs{min-width:0;flex:1 1 auto}
-.dms-strip[data-overflow=shrink] .dms-tab{flex:0 1 176px;width:auto;min-width:34px;container:dms-tab/inline-size}
+.dms-strip[data-overflow=shrink] .dms-tab{flex:0 100 var(--dms-nat,176px);width:auto;min-width:34px}
+.dms-strip .dms-tab[data-renaming],.dms-strip[data-overflow=shrink] .dms-tab[data-renaming]{flex:0 0 176px;width:176px;max-width:none}
 /* a selected tab keeps room for its close button even when every other tab has shrunk to an icon */
 .dms-strip[data-overflow=shrink] .dms-tab[aria-selected=true]{min-width:72px}
-@container dms-tab (max-width:96px){.dms-key{display:none}}
-@container dms-tab (max-width:64px){.dms-label{display:none}.dms-unpin{display:none}.dms-sig{margin-left:auto}.dms-x{margin-right:auto}}
-@container dms-tab (max-width:48px){.dms-x{display:none}}
+/* what a narrowing tab drops, in order: the number key, then the title, then the close button */
+.dms-tab[data-nokey] .dms-key{display:none}
+.dms-tab[data-nolabel] .dms-label,.dms-tab[data-nolabel] .dms-unpin{display:none}
+.dms-tab[data-nolabel] .dms-sig{margin-left:auto}
+.dms-tab[data-nolabel] .dms-x{margin-right:auto}
+.dms-tab[data-noclose] .dms-x{display:none}
 .dms-tab[aria-selected=true]{z-index:2;background:transparent;color:var(--dms-text);font-weight:500}
 .dms-band .dms-tab[aria-selected=true]{--dms-o:var(--dms-w);--dms-ow:2px;--dms-R:10px}
 .dms-group:not([data-kind=pinned]) .dms-tab[aria-selected=true]{--dms-o:var(--dms-g);--dms-ow:2px;--dms-R:10px}
@@ -722,7 +731,7 @@ window.__ModuleLoader__.load({
 .dms-group:not([data-kind=pinned]) > .dms-tab{animation:dms-gin .2s cubic-bezier(.3,.7,.2,1)}
 @keyframes dms-gin{from{opacity:0;transform:translateX(-5px)}}
 /* the name tag: the only filled shape on the bar, so a group can never be mistaken for a tab */
-.dms-gchip,.dms-wchip{flex:none;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:4px;align-self:flex-end;height:22px;min-width:22px;max-width:10em;
+.dms-gchip,.dms-wchip{flex:none;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:4px;align-self:flex-end;height:22px;min-width:22px;
   margin:0 14px calc((var(--dms-th) + 3px) / 2 - 11px) 0;padding:0 7px;border:0;border-radius:6px;font-size:12px;font-weight:500;line-height:1;letter-spacing:.01em;
   cursor:pointer;outline:none;white-space:nowrap;transition:box-shadow .12s ease,transform .12s cubic-bezier(.3,.7,.2,1)}
 .dms-gchip{background:var(--dms-g);color:var(--dms-gink,#fff)}
@@ -737,7 +746,7 @@ window.__ModuleLoader__.load({
 .dms-wchip:focus-visible{outline:2px solid var(--dms-w);outline-offset:2px}
 .dms-gchip:not([data-named]){padding:0 4px}
 .dms-gchip[data-drop=into],.dms-band[data-drop=into] .dms-wchip{transform:scale(1.06);outline:2px solid var(--dms-accent);outline-offset:2px}
-.dms-gname{min-width:0;max-width:8em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3}
+.dms-gname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3}
 /* the count rides on the tag as a small white disc, and only once the group is folded */
 .dms-gcount{flex:none;display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 4px;margin-right:-3px;border-radius:999px;background:rgba(255,255,255,.92);color:#202124;
   font-size:10.5px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
@@ -755,6 +764,9 @@ window.__ModuleLoader__.load({
 .dms-tab[data-drop=merge]{background:color-mix(in srgb,var(--dms-accent) 13%,transparent);outline:1.5px dashed var(--dms-accent);outline-offset:-1.5px}
 .dms-tabs[data-drop-end]::after{content:"";flex:none;align-self:center;width:2px;height:16px;margin-left:4px;border-radius:1px;background:var(--dms-accent)}
 .dms-strip[data-overflow=shrink] :is(.dms-group,.dms-band){flex:0 1 auto;min-width:0}
+/* The tag carries the Workspace's name, so it is the last thing to give way: the tabs (shrink 100) give up
+   their width first and reach their minimum, and only then does the name ellipsize. */
+.dms-strip[data-overflow=shrink] :is(.dms-gchip,.dms-wchip){flex:0 1 auto}
 .dms-mi-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--dot);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.18)}
 .dms-wdot,.dms-wchev{display:none}
 /* a pinned tab sits outside every band, so it keeps a short bar in its Workspace's colour */
@@ -1143,7 +1155,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           return () => { for (const off of offs) off(); };
         }, 'multi-session: locale');
         // shown as data-version on the strip: which build is actually live, instead of guessing from the shape
-        const BUILD = '0.9.18';
+const BUILD = '0.9.19';
         const tRaw = ctx.locale.bind(NS);
         const t = (key) => {
           const s = tRaw(key);
@@ -3733,6 +3745,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
             'data-dragging': dragging || undefined,
             'data-drop': dropSide,
             'data-grouped': gcolor ? true : undefined,
+            'data-renaming': renaming || undefined,
             style: wsColor ? { '--dms-w': wsColor, ...(gcolor ? { '--dms-g': gcolor } : {}) } : (gcolor ? { '--dms-g': gcolor } : undefined),
             onClick: () => { if (!renaming) api.current.activate(id); },
             onDoubleClick: (e) => { e.preventDefault(); api.current.startRename(id); },
@@ -4014,14 +4027,18 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           // Name tags are as wide as their text, which is a fractional width, and every tab after a tag
           // inherits that fraction. A selected tab's side line and its feet are drawn by different boxes,
           // and on a fractional x the browser can snap them to neighbouring device pixels — a visible one-
-          // pixel step. Pinning each tag to the next whole pixel keeps the tabs on integer x.
+          // pixel step. Pinning each tag to the next whole pixel keeps the tabs on integer x. A tag that is
+          // being squeezed (shrink mode) is left alone: its width is the bar's to decide, and pinning the
+          // squeezed width would make the squeeze permanent.
           useLayoutEffect(() => {
             const root = stripRef.current;
             if (!root || typeof root.querySelectorAll !== 'function') return;
             for (const tag of root.querySelectorAll('.dms-gchip,.dms-wchip')) {
               tag.style.width = '';
               const w = tag.getBoundingClientRect().width;
-              if (w > 0 && Math.abs(w - Math.round(w)) > 0.01) tag.style.width = `${Math.ceil(w)}px`;
+              const name = tag.querySelector('.dms-gname');
+              const squeezed = name ? name.scrollWidth > name.clientWidth + 1 : false;
+              if (!squeezed && w > 0 && Math.abs(w - Math.round(w)) > 0.01) tag.style.width = `${Math.ceil(w)}px`;
             }
             syncCuts();
           });
@@ -4098,14 +4115,50 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
               if ((sc.getAttribute('data-fade') || '') !== v) { if (v) sc.setAttribute('data-fade', v); else sc.removeAttribute('data-fade'); }
             }
           }, [host]);
-          const layoutKey = `${shown.join('|')}#${st.pinned.join('|')}#${renaming || ''}#${gRenaming || ''}#${JSON.stringify(st.groups)}#${Object.keys(overrides).length}`;
+          // A tab is as wide as its title wants, so the width it asks for has to be measured, not declared:
+          // lay the tab out unconstrained, read the width, hand it back as --dms-nat (the cap that keeps a
+          // short title from growing to fill the bar), then drop from a narrow tab what no longer fits. All
+          // of it happens in one synchronous pass, so a narrower bar never paints half-measured tabs.
+          const measureTabs = useCallback(() => {
+            const tabsEl = tabsRef.current;
+            if (!tabsEl || typeof tabsEl.querySelectorAll !== 'function') return;
+            const tabs = [];
+            for (const el of tabsEl.querySelectorAll('.dms-tab')) {
+              if (el.hasAttribute('data-renaming')) { el.style.removeProperty('--dms-nat'); continue; }
+              el.removeAttribute('data-nokey'); el.removeAttribute('data-nolabel'); el.removeAttribute('data-noclose');
+              tabs.push(el);
+            }
+            if (!tabs.length) return;
+            // three passes over the whole row (write, read, write) instead of a write-and-read per tab: one
+            // forced layout for the lot rather than two per tab
+            const kept = tabs.map((el) => [el.style.flex, el.style.width]);
+            for (const el of tabs) { el.style.flex = '0 0 auto'; el.style.width = 'auto'; }
+            const nat = tabs.map((el) => Math.ceil(el.getBoundingClientRect().width));
+            tabs.forEach((el, i) => {
+              el.style.flex = kept[i][0]; el.style.width = kept[i][1];
+              const v = `${nat[i]}px`;
+              if (el.style.getPropertyValue('--dms-nat') !== v) el.style.setProperty('--dms-nat', v);
+            });
+            // now that every cap is in place, a tab that had to give up width drops its number key, then its
+            // title, then its close button — the same order the shrink mode always used
+            const used = tabs.map((el) => el.getBoundingClientRect().width);
+            tabs.forEach((el, i) => {
+              if (used[i] < 96) el.setAttribute('data-nokey', '');
+              if (used[i] < 64) el.setAttribute('data-nolabel', '');
+              if (used[i] < 48) el.setAttribute('data-noclose', '');
+            });
+          }, []);
+          // Titles matter to the layout: a tab is measured against its own text, so a renamed Session (or a
+          // language switch) has to be measured again.
+          const titleKey = shown.map((id) => overrides[id] || titleOf(list.byId[id], t)).join('|');
+          const layoutKey = `${shown.join('|')}#${st.pinned.join('|')}#${renaming || ''}#${gRenaming || ''}#${JSON.stringify(st.groups)}#${titleKey}`;
           // Restore the strip's position before anything is revealed, so a remount does not start from the left.
           useLayoutEffect(() => {
             const sc = scrollRef.current;
             const kept = stripScroll.get(host);
             if (sc && kept > 0 && Math.abs(sc.scrollLeft - kept) > 0.5) sc.scrollLeft = kept;
           }, [host]);
-          useLayoutEffect(() => { syncGeometry(); }, [syncGeometry, layoutKey]);
+          useLayoutEffect(() => { measureTabs(); syncGeometry(); }, [measureTabs, syncGeometry, layoutKey]);
           useEffect(() => {
             const el = activeId && tabsRef.current ? tabsRef.current.querySelector(`[data-id="${cssEscape(activeId)}"]`) : null;
             const sc = scrollRef.current;
@@ -4119,11 +4172,14 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           useEffect(() => {
             if (typeof ResizeObserver !== 'function') return undefined;
             let raf = 0;
-            const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(syncGeometry); });
+            const ro = new ResizeObserver(() => {
+              cancelAnimationFrame(raf);
+              raf = requestAnimationFrame(() => { measureTabs(); syncGeometry(); });
+            });
             if (scrollRef.current) ro.observe(scrollRef.current);
             if (tabsRef.current) ro.observe(tabsRef.current);
             return () => { cancelAnimationFrame(raf); ro.disconnect(); };
-          }, [syncGeometry]);
+          }, [measureTabs, syncGeometry]);
           // drop optimistic titles once the catalog catches up
           useEffect(() => {
             const keys = Object.keys(overrides);
