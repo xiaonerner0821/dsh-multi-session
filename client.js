@@ -1155,7 +1155,7 @@ header:has(> [data-conversation-header-leading] .dms-strip[data-host=leading]){p
           return () => { for (const off of offs) off(); };
         }, 'multi-session: locale');
         // shown as data-version on the strip: which build is actually live, instead of guessing from the shape
-const BUILD = '0.9.19';
+const BUILD = '0.9.20';
         const tRaw = ctx.locale.bind(NS);
         const t = (key) => {
           const s = tRaw(key);
@@ -1661,12 +1661,15 @@ const BUILD = '0.9.19';
             const key = wsView(listSnap(), st).keyOf(id);
             if (key && wsCollapsedOf(st, key)) actions.setWsCollapsed(key, false);
             if (actions.current() === id) return;
+            // the view is about to be replaced: note where it was being read while its DOM is still there
+            rememberChat(actions.current());
             ctx.uiWorkspace.openSession(id);
           },
           newSession(fromId) {
             const base = fromId || actions.current();
             const ws = base ? workspaceOf(base) : undefined;
             try { ctx.layout.selectPanel(null); } catch (_) { /* ignore */ }
+            rememberChat(actions.current());
             ctx.uiWorkspace.startSession(ws);
           },
           close(ids) {
@@ -1951,7 +1954,7 @@ const BUILD = '0.9.19';
           newSessionIn(key) {
             try { ctx.layout.selectPanel(null); } catch (_) { /* ignore */ }
             const wsId = key && key.slice(0, 2) === 'w:' ? key.slice(2) : undefined;
-            if (wsId) { ctx.uiWorkspace.startSession(wsId); return; }
+            if (wsId) { rememberChat(actions.current()); ctx.uiWorkspace.startSession(wsId); return; }
             const list = listSnap();
             const s = store.get();
             const wsv = wsView(list, s);
@@ -2373,12 +2376,147 @@ const BUILD = '0.9.19';
           return from;
         };
 
+        // ---------------- reading position per tab
+        // DSH remembers where a Session was being read as an anchor — one transcript row and where that row
+        // sat in the scrollport — but a long Session is shown again with only its latest turns loaded. An
+        // anchor in the older history then has no row to land on, and the view falls back to a pixel offset
+        // clamped to the short window: switching tabs lands somewhere else. So the tab bar remembers the
+        // anchor itself, and when its tab comes back asks the Session for the history the anchor needs and
+        // puts the row back exactly where it was.
+        const TAIL_SLACK = 28;           // within this of the bottom a tab counts as "at the bottom"
+        const chatMemo = new Map();      // sessionId -> { key, at } | { tail: true }
+        const chatPending = new Map();   // sessionId -> token of a restore in flight
+        const chatTouched = new Map();   // sessionId -> debounced sample already queued
+        const chatGrowing = new Set();   // sessions whose history is being paged in by a restore
+        let chatToken = 0;
+        const chatHost = (id) => {
+          if (!id || typeof document.querySelectorAll !== 'function') return null;
+          let main = null;
+          let other = null;
+          for (const host of document.querySelectorAll('[data-conversation-session]')) {
+            if (host.getAttribute('data-conversation-session') !== id) continue;
+            const sc = host.querySelector('[data-conversation-scroll]');
+            if (!sc || !(sc.clientHeight > 0) || !(sc.getBoundingClientRect().height > 0)) continue;
+            if (host.getAttribute('data-conversation-variant') === 'main') { if (!main || sc.clientHeight > main.clientHeight) main = sc; }
+            else if (!other || sc.clientHeight > other.clientHeight) other = sc;
+          }
+          return main || other;
+        };
+        // the plain transcript rows (user message, assistant step, tool call, …): their anchor keys name the
+        // row itself, so they come back identically whenever the turn is loaded
+        const chatRows = (sc) => [...sc.querySelectorAll('[data-chat-flow-key]:not([data-chat-group-key])')].filter((row) => {
+          if (row.getAttribute('data-chat-flow-kind') === 'turn-process') return false;
+          if (!/^\d+:/.test(row.getAttribute('data-chat-anchor-key') || '')) return false;
+          const b = row.getBoundingClientRect();
+          return b.height > 0 && b.width > 0;
+        });
+        const rememberChat = (id) => {
+          if (!id || chatPending.has(id)) return;
+          try {
+            const sc = chatHost(id);
+            if (!sc) return;
+            const floor = sc.scrollHeight - sc.clientHeight;
+            if (floor - sc.scrollTop <= TAIL_SLACK) { chatMemo.set(id, { tail: true }); return; }
+            const vr = sc.getBoundingClientRect();
+            const rows = chatRows(sc);
+            let row = null;
+            for (const r of rows) { if (r.getBoundingClientRect().bottom > vr.top + 1) { row = r; break; } }
+            if (!row) row = rows[rows.length - 1] || null;
+            if (!row) return;
+            const key = row.getAttribute('data-chat-anchor-key');
+            // the oldest event this view had loaded: asking for it again brings back the same history
+            let from = null;
+            try {
+              const b = sessions.binding && sessions.binding(id);
+              const win = b && b.eventSource && b.eventSource.getSnapshot && b.eventSource.getSnapshot();
+              const first = win && win.entries && win.entries[0];
+              if (first && first.event && typeof first.event.seq === 'number') from = first.event.seq;
+            } catch (_) { from = null; }
+            chatMemo.set(id, { key, at: row.getBoundingClientRect().top - vr.top, from });
+          } catch (_) { /* no DOM to read: nothing to remember */ }
+        };
+        // The row an anchor names is in older history than the view loaded: ask the Session for one more page
+        // (and merge it) until the anchor's row shows up. The Session's own history requests are respected:
+        // when it is already loading or has nothing older we simply wait / stop.
+        const chatFace = (id) => { try { const b = sessions.binding && sessions.binding(id); return b && b.session; } catch (_) { return undefined; } };
+        const chatSnapshot = (face) => { try { return (face && face.getSnapshot && face.getSnapshot()) || {}; } catch (_) { return {}; } };
+        const growChat = (id) => {
+          if (chatGrowing.has(id)) return false;
+          const face = chatFace(id);
+          if (!face || typeof face.loadOlder !== 'function') return false;
+          const snap = chatSnapshot(face);
+          if (snap.historyLoadStatus === 'pendingConsumption') {
+            if (typeof face.consumeOlder === 'function') { try { face.consumeOlder(); } catch (_) { /* the next pass will see it again */ } }
+            return true;
+          }
+          if (snap.loadingOlder || snap.hasMore === false) return false;
+          chatGrowing.add(id);
+          const fin = () => { chatGrowing.delete(id); };
+          Promise.resolve(face.loadOlder({ deferConsumption: true })).then(() => {
+            try { if (typeof face.consumeOlder === 'function') face.consumeOlder(); } catch (_) { /* stale page: give up quietly */ }
+            fin();
+          }, fin);
+          return true;
+        };
+        const restoreChat = (id) => {
+          const rec = chatMemo.get(id);
+          if (!rec || rec.tail || !rec.key || typeof requestAnimationFrame !== 'function') return;
+          const token = ++chatToken;
+          chatPending.set(id, token);
+          let tries = 0;
+          let hold = 0;
+          let pages = 0;
+          let cooling = 0;
+          let asking = false;
+          const started = Date.now();
+          const done = (keep) => {
+            if (chatPending.get(id) === token) chatPending.delete(id);
+            if (keep) rememberChat(id);
+          };
+          const step = () => {
+            if (chatPending.get(id) !== token) return;
+            if (currentOf(listSnap()) !== id) { done(false); return; }
+            const sc = chatHost(id);
+            const rows = sc ? chatRows(sc) : [];
+            if (!sc || !rows.length) { if (++tries < 300) requestAnimationFrame(step); else done(false); return; }
+            const row = rows.find((r) => r.getAttribute('data-chat-anchor-key') === rec.key) || null;
+            if (!row) {
+              hold = 0;
+              if (asking) { requestAnimationFrame(step); return; }
+              if (cooling > 0) { cooling--; requestAnimationFrame(step); return; }
+              // first try the whole history at once: page back to the oldest event the view had loaded
+              if (!pages && rec.from !== null && rec.from !== undefined) {
+                const face = chatFace(id);
+                if (face && typeof face.loadThrough === 'function') {
+                  asking = true;
+                  const settle = () => { asking = false; pages++; cooling = 2; requestAnimationFrame(step); };
+                  Promise.resolve(face.loadThrough(rec.from)).then(settle, settle);
+                  return;
+                }
+              }
+              if (pages < 90 && growChat(id)) { pages++; cooling = 6; requestAnimationFrame(step); return; }
+              const snap = chatSnapshot(chatFace(id));
+              if (snap.hasMore === false && snap.historyLoadStatus !== 'pendingConsumption' && snap.historyLoadStatus !== 'loading') { done(false); return; }
+              if (Date.now() - started > 30000 || ++tries > 900) { done(false); return; }
+              requestAnimationFrame(step);
+              return;
+            }
+            const vr = sc.getBoundingClientRect();
+            const delta = (row.getBoundingClientRect().top - rec.at) - vr.top;
+            if (Math.abs(delta) > 0.75) sc.scrollTop = sc.scrollTop + delta;
+            // keep it pinned while the view settles (fonts, lazy images, folding), then let go
+            if (++hold < 90) requestAnimationFrame(step); else done(true);
+          };
+          requestAnimationFrame(step);
+        };
+
         const followMainView = () => {
           const list = listSnap();
           if (!list) return;
           const cur = currentOf(list);
           if (cur === lastCurrent) return;
           const prev = lastActiveTab;
+          if (lastCurrent && lastCurrent !== cur) rememberChat(lastCurrent);
           lastCurrent = cur;
           if (!cur) return;
           lastActiveTab = cur;
@@ -2424,6 +2562,7 @@ const BUILD = '0.9.19';
             }
             return { ...s, tabs, seen, current: cur, closed: s.closed.filter((c) => c.id !== cur) };
           });
+          if (prev !== cur) restoreChat(cur);
         };
 
         const reconcile = () => {
@@ -2585,6 +2724,42 @@ const BUILD = '0.9.19';
             beat(true);
           };
         }, 'multi-session: browser tab presence');
+
+        // Keep track of where each open tab is being read, and let a wheel or key scroll cancel a restore
+        // that is still settling (the reader has taken over).
+        ctx.effect(() => {
+          if (typeof document.addEventListener !== 'function') return undefined;
+          const owner = (node) => {
+            const sc = node && node.closest ? node.closest('[data-conversation-scroll]') : null;
+            const host = sc && sc.closest ? sc.closest('[data-conversation-session]') : null;
+            return host ? host.getAttribute('data-conversation-session') : null;
+          };
+          const onScroll = (e) => {
+            const id = owner(e.target);
+            if (!id || chatPending.has(id) || chatTouched.has(id)) return;
+            chatTouched.set(id, true);
+            setTimeout(() => { chatTouched.delete(id); rememberChat(id); }, 120);
+          };
+          const onReader = (e) => {
+            const id = owner(e.target);
+            if (id) chatPending.delete(id);
+          };
+          document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+          document.addEventListener('wheel', onReader, { capture: true, passive: true });
+          document.addEventListener('pointerdown', onReader, true);
+          document.addEventListener('keydown', onReader, true);
+          document.addEventListener('touchstart', onReader, { capture: true, passive: true });
+          const onHide = () => { try { rememberChat(currentOf(listSnap())); } catch (_) { /* keep the last note */ } };
+          window.addEventListener('pagehide', onHide);
+          return () => {
+            document.removeEventListener('scroll', onScroll, { capture: true });
+            document.removeEventListener('wheel', onReader, { capture: true });
+            document.removeEventListener('pointerdown', onReader, true);
+            document.removeEventListener('keydown', onReader, true);
+            document.removeEventListener('touchstart', onReader, { capture: true });
+            window.removeEventListener('pagehide', onHide);
+          };
+        }, 'multi-session: conversation reading position');
 
         // ---------------- keyboard
         // Fixed keys handled locally: the shortcut registry rejects Alt+Shift defaults on Web and

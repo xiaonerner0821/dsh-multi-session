@@ -50,7 +50,8 @@ const openList = (p) => { if (!p.node('dms-all')) p.clickNode(btnOf(p)); };
   check('2 every row with an updatedAt shows its last conversation time', times.length, 3);
   check('2 today is stamped Today HH:mm', /^Today \d{2}:\d{2}$/.test(p.textOf(times[0])), true);
   check('2 yesterday is stamped Yesterday HH:mm', /^Yesterday \d{2}:\d{2}$/.test(p.textOf(times[1])), true);
-  check('2 older is stamped with a date', /^[A-Z][a-z]{2} \d{1,2} \d{2}:\d{2}$/.test(p.textOf(times[2])), true);
+  // a date in a previous year also carries the year, so this stays true on either side of New Year
+  check('2 older is stamped with a date', /^[A-Z][a-z]{2} \d{1,2}(, \d{4})? \d{2}:\d{2}$/.test(p.textOf(times[2])), true);
   check('2 the tooltip carries the full date-time', /^Last conversation \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(times[0].props.title), true);
   check('2 a row without updatedAt shows no time', p.nodes('dms-all-r').find((r) => r.props['data-id'] === 'b2') === undefined, true);
 }
